@@ -8,6 +8,7 @@ description: Every pv command.
 | | |
 |---|---|
 | `pv install <version>` | install `8.4`, `8.4.3` or `latest` (`--force` reinstalls) |
+| `pv install <version> --frankenphp` | also install the FrankenPHP built for that exact PHP (8.2 and newer) as the version's `frankenphp`, reachable through `pv which`, `pv run` and the shim |
 | `pv uninstall <version>` | remove an installed version |
 | `pv list` | installed versions, the active one marked with its source |
 | `pv list --remote` | what can be installed — newest 3 patches per line, `--all` for every one |

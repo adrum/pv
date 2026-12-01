@@ -77,6 +77,7 @@ pv init powershell | Out-String | Invoke-Expression
 | | |
 |---|---|
 | `pv install <version>` | install `8.4`, `8.4.3` or `latest` |
+| `pv install <version> --frankenphp` | also install the FrankenPHP built for that exact PHP (8.2+), run as `frankenphp` |
 | `pv uninstall <version>` | remove an installed version |
 | `pv list` | installed versions, active one marked |
 | `pv list --remote` | what can be installed (newest 3 patches per line; `--all` for every one) |
