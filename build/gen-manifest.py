@@ -24,6 +24,12 @@ from pathlib import Path
 ARTIFACT = re.compile(
     r"^(?P<kind>php|pv)-(?P<version>\d+\.\d+\.\d+)-(?P<platform>[a-z0-9_]+-[a-z0-9_]+)\.tar\.gz$"
 )
+# frankenphp-<version>-php<line>-<platform>.tar.gz, with a .php sidecar
+# holding the full PHP version inside. Published under
+# manifest["frankenphp"][<version>][<php line>][<platform>].
+FRANKENPHP_ARTIFACT = re.compile(
+    r"^frankenphp-(?P<version>\d+\.\d+\.\d+)-php(?P<line>\d+\.\d+)-(?P<platform>[a-z0-9_]+-[a-z0-9_]+)\.tar\.gz$"
+)
 SCHEMA = 1
 
 
@@ -106,18 +112,20 @@ def main() -> int:
     manifest["schema"] = SCHEMA
     manifest.setdefault("php", {})
     manifest.setdefault("pv", {})
+    manifest.setdefault("frankenphp", {})
 
     added = 0
     for tarball in sorted(args.dist.glob("*.tar.gz")):
         match = ARTIFACT.match(tarball.name)
-        if not match:
+        franken = FRANKENPHP_ARTIFACT.match(tarball.name)
+        if not match and not franken:
             print(f"note: skipping {tarball.name}", file=sys.stderr)
             continue
         sidecar = tarball.with_suffix(tarball.suffix + ".sha256")
         if not sidecar.exists():
             raise SystemExit(f"{tarball.name} has no .sha256 sidecar — refusing to publish it")
 
-        kind, version, platform = match["kind"], match["version"], match["platform"]
+        platform = (match or franken)["platform"]
         entry = {
             "file": tarball.name,
             "url": f"{args.base_url.rstrip('/')}/{tarball.name}",
@@ -138,6 +146,16 @@ def main() -> int:
             if not re.fullmatch(r"[0-9a-f]{64}", inputs):
                 raise SystemExit(f"{tarball.name}.inputs is not a fingerprint: {inputs[:80]!r}")
             entry["inputs"] = inputs
+        if franken:
+            php = read_build(tarball.with_suffix(tarball.suffix + ".php"))
+            if not php or not re.fullmatch(rf"{re.escape(franken['line'])}\.\d+", php):
+                raise SystemExit(f"{tarball.name}.php does not hold a PHP {franken['line']} version: {php!r}")
+            entry["php"] = php
+            manifest["frankenphp"].setdefault(franken["version"], {}) \
+                .setdefault(franken["line"], {})[platform] = entry
+            added += 1
+            continue
+        kind, version = match["kind"], match["version"]
         # A rebuilt artifact replaces the published one for that platform,
         # which is how a fixed build reaches machines that already installed
         # the broken one: the recorded hash no longer matches and pv reinstalls.
