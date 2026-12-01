@@ -20,11 +20,20 @@ on:
   workflow_dispatch:
     inputs:
       lines:
-        description: 'PHP lines to build, comma-separated'
+        description: 'PHP lines to build runtimes for, comma-separated (empty for none)'
         default: '7.4,8.0,8.1,8.2,8.3,8.4,8.5,8.6'
       platforms:
         description: 'Platforms to build, comma-separated'
         default: 'darwin-arm64,darwin-x86_64,linux-x86_64,linux-arm64,windows-x86_64,windows-arm64'
+      frankenphp_lines:
+        description: 'PHP lines to build FrankenPHP for, comma-separated (empty for none)'
+        default: '8.2,8.3,8.4,8.5'
+      frankenphp_platforms:
+        description: 'Platforms to build FrankenPHP for, comma-separated'
+        default: 'darwin-arm64,linux-arm64,linux-x86_64'
+      frankenphp_version:
+        description: 'FrankenPHP version (empty for the newest release older than a day)'
+        default: ''
       force:
         description: 'Rebuild even what is unchanged'
         type: boolean
@@ -50,8 +59,12 @@ jobs:
       - uses: actions/checkout@v4
       - id: plan
         env:
-          LINES: ${{ inputs.lines || '7.4,8.0,8.1,8.2,8.3,8.4,8.5,8.6' }}
+          LINES: ${{ github.event_name == 'schedule' && '7.4,8.0,8.1,8.2,8.3,8.4,8.5,8.6' || inputs.lines }}
           PLATFORMS: ${{ inputs.platforms || 'darwin-arm64,darwin-x86_64,linux-x86_64,linux-arm64,windows-x86_64,windows-arm64' }}
+          FRANKENPHP_LINES: ${{ github.event_name == 'schedule' && '8.2,8.3,8.4,8.5' || inputs.frankenphp_lines }}
+          FRANKENPHP_PLATFORMS: ${{ inputs.frankenphp_platforms || 'darwin-arm64,linux-arm64,linux-x86_64' }}
+          FRANKENPHP_VERSION: ${{ inputs.frankenphp_version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force || false }}
           MANIFEST_URL: https://github.com/${{ github.repository }}/releases/download/${{ env.RUNTIMES_TAG }}/manifest.json
         run: python3 build/plan.py >> "$GITHUB_OUTPUT"
@@ -60,7 +73,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.count != '0'
     # Without a name GitHub lists every matrix value, fingerprint included.
-    name: build (${{ matrix.line }}, ${{ matrix.platform }})
+    name: build (${{ matrix.frankenphp && format('frankenphp {0}, ', matrix.frankenphp) || '' }}${{ matrix.line }}, ${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -92,7 +105,7 @@ jobs:
           restore-keys: |
             downloads-${{ env.DOWNLOADS_SCOPE }}-${{ hashFiles('build/spc-patches.sh') }}-
 
-      - name: Build PHP ${{ matrix.line }} for ${{ matrix.platform }}
+      - name: Build ${{ matrix.frankenphp && 'FrankenPHP with ' || '' }}PHP ${{ matrix.line }} for ${{ matrix.platform }}
         env:
           # spc resolves several sources through the GitHub API; without a
           # token, parallel matrix jobs share one IP and hit the 60/hr limit.
@@ -100,6 +113,9 @@ jobs:
           # The release the wave was planned for, so the build and the
           # fingerprint recorded for it agree.
           PV_PHP_VERSION: ${{ matrix.version }}
+          # Set for a FrankenPHP build, which packages a frankenphp binary
+          # instead of the php/php-fpm runtime.
+          PV_FRANKENPHP_VERSION: ${{ matrix.frankenphp }}
         run: |
           # $PWD rather than github.workspace: on Windows that is a
           # backslashed path, which bash does not take.
@@ -107,7 +123,7 @@ jobs:
 
       - name: Record the build's inputs
         run: |
-          for tarball in dist/php-*.tar.gz; do
+          for tarball in dist/*.tar.gz; do
             echo "${{ matrix.inputs }}" > "${tarball}.inputs"
           done
 
@@ -125,10 +141,11 @@ jobs:
       - name: Summarize
         if: always()
         run: |
-          if ls dist/php-*.tar.gz >/dev/null 2>&1; then
-            echo "- ok **${{ matrix.line }} / ${{ matrix.platform }}**: $(ls dist/php-*.tar.gz | xargs -n1 basename | paste -sd' ' -)" >> "$GITHUB_STEP_SUMMARY"
+          what="${{ matrix.frankenphp && format('frankenphp {0} / ', matrix.frankenphp) || '' }}${{ matrix.line }} / ${{ matrix.platform }}"
+          if ls dist/*.tar.gz >/dev/null 2>&1; then
+            echo "- ok **${what}**: $(ls dist/*.tar.gz | xargs -n1 basename | paste -sd' ' -)" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "- **FAILED** ${{ matrix.line }} / ${{ matrix.platform }} — nothing published for it this wave" >> "$GITHUB_STEP_SUMMARY"
+            echo "- **FAILED** ${what} — nothing published for it this wave" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       # spc runs build commands, the post-extract php-src hook among them, with
@@ -139,20 +156,22 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: spc-logs-${{ matrix.line }}-${{ matrix.platform }}
+          name: spc-logs-${{ matrix.frankenphp && 'frankenphp-' || '' }}${{ matrix.line }}-${{ matrix.platform }}
           path: |
-            .spc-cache/${{ matrix.line }}-${{ matrix.platform }}/log/
-            .spc-cache/${{ matrix.line }}-${{ matrix.platform }}/buildroot/bin/php
+            .spc-cache/*/log/
+            .spc-cache/*/buildroot/bin/php
+            .spc-cache/*/buildroot/bin/frankenphp
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:
-          name: php-${{ matrix.line }}-${{ matrix.platform }}
+          name: ${{ matrix.frankenphp && 'frankenphp' || 'php' }}-${{ matrix.line }}-${{ matrix.platform }}
           path: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
             dist/*.tar.gz.build
             dist/*.tar.gz.inputs
+            dist/*.tar.gz.php
           if-no-files-found: error
 
   publish:
@@ -171,7 +190,7 @@ jobs:
           path: incoming
       - run: |
           mkdir -p dist
-          find incoming -type f \( -name '*.tar.gz' -o -name '*.sha256' -o -name '*.build' -o -name '*.inputs' \) -exec cp {} dist/ \;
+          find incoming -type f \( -name '*.tar.gz' -o -name '*.sha256' -o -name '*.build' -o -name '*.inputs' -o -name '*.php' \) -exec cp {} dist/ \;
           ls -l dist
 
       - name: Ensure the rolling release exists

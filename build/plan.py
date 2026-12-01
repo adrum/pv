@@ -112,6 +112,15 @@ WINDOWS_SOURCE_FILES = WINDOWS_PACKAGE_FILES + [
     "build/spc-patches.sh",
 ]
 
+# A FrankenPHP build reads everything a runtime build does, plus its verifier.
+FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh"]
+
+# FrankenPHP builds: PHP lines FrankenPHP supports, on the platforms where
+# spc builds it (Windows uses upstream's own zip).
+FRANKENPHP_LINES = "8.2,8.3,8.4,8.5"
+FRANKENPHP_PLATFORMS = "darwin-arm64,linux-arm64,linux-x86_64"
+FRANKENPHP_RELEASES = "https://api.github.com/repos/php/frankenphp/releases?per_page=20"
+
 # Rebuild everything this often anyway: static-php-cli and php.net fetch
 # some libraries at their latest version, which no fingerprint can see.
 REFRESH_DAYS = 28
@@ -229,6 +238,57 @@ def fingerprint(line: str, platform: str, upstream: Upstream) -> tuple[str, str]
     return hashlib.sha256(blob).hexdigest(), version
 
 
+def frankenphp_version() -> str:
+    """The newest stable FrankenPHP release older than a day.
+
+    The day's wait is the same as for PHP: it is when a yanked or broken
+    release gets caught, and waiting it out costs nothing.
+    """
+    request = urllib.request.Request(FRANKENPHP_RELEASES, headers={"Accept": "application/vnd.github+json"})
+    if os.environ.get("GITHUB_TOKEN"):
+        request.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+    with urllib.request.urlopen(request, timeout=60) as response:
+        releases = json.loads(response.read())
+    cutoff = time.time() - 86400
+    for release in releases:
+        tag = release.get("tag_name", "")
+        if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+            continue
+        published_at = time.mktime(time.strptime(release["published_at"], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+        if published_at <= cutoff:
+            return tag[1:]
+    raise SystemExit("error: no stable FrankenPHP release older than a day")
+
+
+def frankenphp_fingerprint(frankenphp: str, line: str, platform: str, upstream: Upstream) -> tuple[str, str]:
+    version = upstream.version(line)
+    inputs = {
+        "kind": "frankenphp",
+        "frankenphp": frankenphp,
+        "line": line,
+        "platform": platform,
+        "php": version,
+        "period": str(int(time.time() // 86400) // REFRESH_DAYS),
+        "files": files_digest(FRANKENPHP_FILES),
+    }
+    blob = json.dumps(inputs, sort_keys=True).encode()
+    return hashlib.sha256(blob).hexdigest(), version
+
+
+def published_frankenphp(manifest_url: str, frankenphp: str) -> dict[tuple[str, str], str]:
+    """(line, platform) → the fingerprint published for this FrankenPHP version."""
+    try:
+        manifest = json.loads(fetch(manifest_url))
+    except Exception:  # noqa: BLE001 — published() already said so
+        return {}
+    builds = (manifest.get("frankenphp") or {}).get(frankenphp) or {}
+    return {
+        (line, platform): (entry or {}).get("inputs", "")
+        for line, platforms in builds.items()
+        for platform, entry in platforms.items()
+    }
+
+
 def published(manifest_url: str) -> dict[tuple[str, str], str]:
     """(line, platform) → the fingerprint of the newest published build."""
     try:
@@ -277,7 +337,31 @@ def main() -> int:
                 "runner": runner(line, platform),
                 "version": version,
                 "inputs": inputs,
+                "frankenphp": "",
             })
+
+    franken_lines = [l.strip() for l in os.environ.get("FRANKENPHP_LINES", FRANKENPHP_LINES).split(",") if l.strip()]
+    franken_platforms = [p.strip() for p in os.environ.get("FRANKENPHP_PLATFORMS", FRANKENPHP_PLATFORMS).split(",") if p.strip()]
+    if franken_lines and franken_platforms:
+        frankenphp = os.environ.get("FRANKENPHP_VERSION", "").removeprefix("v") or frankenphp_version()
+        current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"], frankenphp)
+        for platform in franken_platforms:
+            if platform not in RUNNERS or platform.startswith("windows-"):
+                raise SystemExit(f"FrankenPHP is not built for {platform}")
+            for line in franken_lines:
+                inputs, version = frankenphp_fingerprint(frankenphp, line, platform, upstream)
+                if not force and current_fp.get((line, platform)) == inputs:
+                    print(f"skip  frankenphp {frankenphp} {line} {platform}: unchanged", file=sys.stderr)
+                    continue
+                print(f"build frankenphp {frankenphp} {line} {platform}", file=sys.stderr)
+                include.append({
+                    "line": line,
+                    "platform": platform,
+                    "runner": RUNNERS[platform],
+                    "version": version,
+                    "inputs": inputs,
+                    "frankenphp": frankenphp,
+                })
     print("matrix=" + json.dumps({"include": include}))
     print(f"count={len(include)}")
     return 0
