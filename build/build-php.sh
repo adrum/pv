@@ -254,8 +254,11 @@ if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     # Xdebug ships with the runtimes; a debugger is php-fpm's job here.
     SHARED_EXTENSIONS=""
     XDEBUG_URL=""
-    # FFI loads C libraries with dlopen, which static musl does not have.
-    [[ "${PLATFORM}" == linux-* ]] && strip_ext ffi
+    # No FFI. spc builds it with --enable-zend-signals, which overrides the
+    # --disable-zend-signals a ZTS build gets, and FrankenPHP refuses to
+    # start under Zend Signals ("recompile PHP with --disable-zend-signals").
+    # On Linux it could not work anyway: static musl has no dlopen.
+    strip_ext ffi
     SPC_DIR="${SPC_DIR%-"${PLATFORM}"}-frankenphp-${PLATFORM}"
     STAGE_DIR="${STAGE_DIR}-frankenphp"
 fi
@@ -509,7 +512,7 @@ FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built 
 
 A single static binary: FrankenPHP's Caddy with the mercure, vulcain and
 cbrotli modules, linked against a thread-safe PHP carrying the same
-extensions as pv's PHP ${PHP_LINE} runtime (minus Xdebug).
+extensions as pv's PHP ${PHP_LINE} runtime, minus Xdebug and FFI.
 
 LICENSE is FrankenPHP's. licenses/ holds PHP's and every statically linked
 library's. Built from https://github.com/adrum/pv/tree/main/build.
