@@ -96,9 +96,45 @@ pub struct Manifest {
     pub pv: BTreeMap<String, BTreeMap<String, Artifact>>,
     /// PHP version → platform → the FrankenPHP built against that exact PHP,
     /// which installs into the version as `bin/frankenphp`.
+    #[serde(deserialize_with = "lenient_builds")]
     pub frankenphp: BTreeMap<String, BTreeMap<String, Artifact>>,
     /// The same, per variant: builds with extra Caddy modules.
+    #[serde(deserialize_with = "lenient_variants")]
     pub frankenphp_variants: BTreeMap<String, BTreeMap<String, BTreeMap<String, Artifact>>>,
+}
+
+type Builds = BTreeMap<String, BTreeMap<String, Artifact>>;
+
+/// FrankenPHP entries pv can read, skipping the rest.
+///
+/// FrankenPHP is an optional extra to a PHP, so an entry in a layout this
+/// build does not know (an older one was published briefly) must not make
+/// the whole manifest unreadable and take `pv install 8.4` down with it. An
+/// entry that is skipped is one pv will not offer, which fails closed.
+fn builds_from(value: serde_json::Value) -> Builds {
+    let serde_json::Value::Object(versions) = value else {
+        return Builds::new();
+    };
+    versions
+        .into_iter()
+        .filter_map(|(version, platforms)| Some((version, serde_json::from_value(platforms).ok()?)))
+        .collect()
+}
+
+fn lenient_builds<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Builds, D::Error> {
+    Ok(builds_from(serde_json::Value::deserialize(deserializer)?))
+}
+
+fn lenient_variants<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, Builds>, D::Error> {
+    let serde_json::Value::Object(variants) = serde_json::Value::deserialize(deserializer)? else {
+        return Ok(BTreeMap::new());
+    };
+    Ok(variants
+        .into_iter()
+        .map(|(variant, builds)| (variant, builds_from(builds)))
+        .collect())
 }
 
 /// Manifest schema this build understands.
@@ -362,6 +398,37 @@ mod tests {
         assert!(
             manifest
                 .frankenphp_variants_for(&version, "linux-x86_64")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn frankenphp_entries_in_another_layout_are_skipped_not_fatal() {
+        // The per-line layout published briefly before the current one.
+        let body = r#"{
+          "php": {"8.4.28": {"darwin-arm64": {"file": "p", "url": "u", "sha256": "s"}}},
+          "frankenphp": {
+            "1.14.0": {"8.4": {"linux-x86_64": {"file": "old", "url": "u", "sha256": "s"}}},
+            "8.4.28": {"darwin-arm64": {"file": "new", "url": "u", "sha256": "s"}}
+          },
+          "frankenphp_variants": {"mercure-redis": {"1.14.0": {"8.4": {}}}}
+        }"#;
+        let manifest = Manifest::parse(body).unwrap();
+        assert_eq!(
+            manifest.php_versions("darwin-arm64"),
+            vec![Version::new(8, 4, 28)]
+        );
+        let version = Version::new(8, 4, 28);
+        assert_eq!(
+            manifest
+                .frankenphp_artifact(&version, "darwin-arm64", None)
+                .unwrap()
+                .file,
+            "new"
+        );
+        assert!(
+            manifest
+                .frankenphp_variants_for(&version, "darwin-arm64")
                 .is_empty()
         );
     }
