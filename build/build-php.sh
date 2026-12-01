@@ -76,8 +76,16 @@ STAGE_DIR="${ROOT_DIR}/.build/${PHP_LINE}-${PLATFORM}"
 # image's. Debian bookworm produces binaries requiring 2.36, which will not run
 # on Ubuntu 22.04 (2.35) or older. Move the build image back a release to lower
 # the floor.
+#
+# FrankenPHP (PV_FRANKENPHP_VERSION, below) is the exception: it loads no
+# shared extensions, so it links static musl and runs on any Linux, as
+# upstream's own static builds do.
 if [[ "${PLATFORM}" == linux-* ]]; then
-    export SPC_LIBC="${SPC_LIBC:-glibc}"
+    if [[ -n "${PV_FRANKENPHP_VERSION:-}" ]]; then
+        export SPC_LIBC="${SPC_LIBC:-musl}"
+    else
+        export SPC_LIBC="${SPC_LIBC:-glibc}"
+    fi
     echo ">>> Linux libc: ${SPC_LIBC}"
 fi
 
@@ -217,6 +225,31 @@ case "${PHP_LINE}" in
         ;;
 esac
 
+# --- FrankenPHP -----------------------------------------------------------
+# PV_FRANKENPHP_VERSION=<x.y.z> builds a static FrankenPHP for this PHP line
+# instead of the php/php-fpm runtime: the same extensions and patches, but
+# thread-safe (FrankenPHP runs PHP in threads, so it links a ZTS libphp), and
+# packaged as a single frankenphp binary. spc runs xcaddy itself, with the
+# Caddy modules in its env.ini: mercure, vulcain and cbrotli. A runtime build
+# is a separate compile; a ZTS php-fpm would cost every fpm user speed and
+# NTS-only vendor extensions for FrankenPHP's sake.
+FRANKENPHP_VERSION="${PV_FRANKENPHP_VERSION:-}"
+FRANKENPHP_URL=""
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    FRANKENPHP_VERSION="${FRANKENPHP_VERSION#v}"
+    export FRANKENPHP_VERSION
+    FRANKENPHP_URL="https://github.com/php/frankenphp/archive/refs/tags/v${FRANKENPHP_VERSION}.tar.gz"
+    # brotli backs caddy-cbrotli; watcher backs FrankenPHP's file watcher.
+    EXTRA_LIBS="${EXTRA_LIBS:+${EXTRA_LIBS},}brotli,watcher"
+    # Xdebug ships with the runtimes; a debugger is php-fpm's job here.
+    SHARED_EXTENSIONS=""
+    XDEBUG_URL=""
+    # FFI loads C libraries with dlopen, which static musl does not have.
+    [[ "${PLATFORM}" == linux-* ]] && strip_ext ffi
+    SPC_DIR="${SPC_DIR%-"${PLATFORM}"}-frankenphp-${PLATFORM}"
+    STAGE_DIR="${STAGE_DIR}-frankenphp"
+fi
+
 # --- spc ------------------------------------------------------------------
 # Pinned, by version and sha256. v2, because the v3 alphas ship broken
 # source-URL resolvers for libiconv and php-src, which fail late and look like
@@ -292,13 +325,14 @@ echo ">>> resolving sources for PHP ${PHP_TARGET}"
 # silently build that line's php-src, or its pinned Xdebug or ssh2, into this
 # one.
 attempts=0
-until spc download \
+until spc download ${FRANKENPHP_URL:+frankenphp} \
     --with-php="${PHP_TARGET}" \
     --for-extensions="${EXTENSIONS}${SHARED_EXTENSIONS:+,${SHARED_EXTENSIONS}}" \
     ${EXTRA_LIBS:+--for-libs="${EXTRA_LIBS}"} \
     ${XDEBUG_URL:+--custom-url="xdebug:${XDEBUG_URL}"} \
     ${SSH2_URL:+--custom-url="ext-ssh2:${SSH2_URL}"} \
-    --ignore-cache-sources="php-src,xdebug,ext-ssh2"
+    ${FRANKENPHP_URL:+--custom-url="frankenphp:${FRANKENPHP_URL}"} \
+    --ignore-cache-sources="php-src,xdebug,ext-ssh2${FRANKENPHP_URL:+,frankenphp}"
 do
     attempts=$((attempts + 1))
     if [[ "${attempts}" -ge 4 ]]; then
@@ -355,15 +389,25 @@ case "${PLATFORM}" in
     *)        arm_legacy_php_buildconf_hook ;;
 esac
 
+# The CLI is built either way: a FrankenPHP build verifies its extensions
+# through it.
+SAPI_FLAGS=(--build-cli --build-fpm)
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    SAPI_FLAGS=(--build-cli --enable-zts --build-frankenphp)
+    echo ">>> installing Go and xcaddy for FrankenPHP"
+    spc install-pkg go-xcaddy
+fi
+
 echo ">>> building PHP ${PHP_TARGET} with: ${EXTENSIONS}"
-spc build "${EXTENSIONS}" --build-cli --build-fpm --rebuild \
+spc build "${EXTENSIONS}" "${SAPI_FLAGS[@]}" --rebuild \
     ${EXTRA_LIBS:+--with-libs="${EXTRA_LIBS}"} \
     ${SHARED_EXTENSIONS:+--build-shared="${SHARED_EXTENSIONS}"}
 
 # Keep the shared download cache the same whichever line ran last: php-src and
 # Xdebug are per line, and fetched afresh every build anyway.
 if [[ -n "${PV_DOWNLOAD_CACHE:-}" ]]; then
-    rm -rf "${PV_DOWNLOAD_CACHE}"/php-[0-9]*.tar.* "${PV_DOWNLOAD_CACHE}"/*xdebug* "${PV_DOWNLOAD_CACHE}"/*ssh2*
+    rm -rf "${PV_DOWNLOAD_CACHE}"/php-[0-9]*.tar.* "${PV_DOWNLOAD_CACHE}"/*xdebug* "${PV_DOWNLOAD_CACHE}"/*ssh2* \
+           "${PV_DOWNLOAD_CACHE}"/*frankenphp*
 fi
 
 PHP_BIN="${SPC_DIR}/buildroot/bin/php"
@@ -397,6 +441,53 @@ if [[ -n "${PV_BACKPORTS:-}" ]]; then
         exit 1
     fi
     echo ">>> confirmed $(wc -l < "${marker}" | tr -d ' ') backports ($(cut -d' ' -f3 "${BACKPORTS_DIR}/revision.txt")) are in the built source"
+fi
+
+# --- Package FrankenPHP ---------------------------------------------------
+# A FrankenPHP build ships one binary, named for both versions it carries so
+# one release can hold every (FrankenPHP, PHP line, platform):
+#   frankenphp-1.14.0-php8.4-darwin-arm64.tar.gz
+# The CLI php from the same compile is verified first: it is the same libphp
+# with the same extensions, and verify-php.sh already knows how to check them.
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    FRANKENPHP_BIN="${SPC_DIR}/buildroot/bin/frankenphp"
+    [[ -x "${FRANKENPHP_BIN}" ]] || { echo "error: spc build produced no frankenphp binary" >&2; exit 1; }
+
+    ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}-php${PHP_LINE}-${PLATFORM}"
+    TARBALL="${ARCHIVE_ROOT}.tar.gz"
+    rm -rf "${STAGE_DIR}"
+    mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/bin"
+
+    cp "${SPC_DIR}/buildroot/license"/*.txt "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/"
+    cp -R "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/licenses"
+    cp "${PHP_BIN}" "${STAGE_DIR}/php-check/bin/php"
+    "${SCRIPT_DIR}/verify-php.sh" "${STAGE_DIR}/php-check" "${EXTENSIONS}"
+    rm -rf "${STAGE_DIR}/php-check"
+
+    cp "${FRANKENPHP_BIN}" "${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp"
+    cp "${SPC_DIR}/source/frankenphp/LICENSE" "${STAGE_DIR}/${ARCHIVE_ROOT}/LICENSE"
+    cat > "${STAGE_DIR}/${ARCHIVE_ROOT}/README.txt" <<EOF
+FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built by pv.
+
+A single static binary: FrankenPHP's Caddy with the mercure, vulcain and
+cbrotli modules, linked against a thread-safe PHP carrying the same
+extensions as pv's PHP ${PHP_LINE} runtime (minus Xdebug).
+
+LICENSE is FrankenPHP's. licenses/ holds PHP's and every statically linked
+library's. Built from https://github.com/adrum/pv/tree/main/build.
+EOF
+
+    "${SCRIPT_DIR}/verify-frankenphp.sh" "${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp" \
+        "${FRANKENPHP_VERSION}" "${PHP_VERSION}"
+
+    mkdir -p "${DIST_DIR}"
+    tar -czf "${DIST_DIR}/${TARBALL}" -C "${STAGE_DIR}" "${ARCHIVE_ROOT}"
+    (cd "${DIST_DIR}" && shasum -a 256 "${TARBALL}" > "${TARBALL}.sha256")
+    echo "pv build $(date -u +%Y-%m-%d)" > "${DIST_DIR}/${TARBALL}.build"
+    # The full PHP version inside, for the manifest: the name only has the line.
+    echo "${PHP_VERSION}" > "${DIST_DIR}/${TARBALL}.php"
+    echo ">>> packaged ${TARBALL}"
+    exit 0
 fi
 
 # --- Package --------------------------------------------------------------
