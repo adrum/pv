@@ -235,6 +235,12 @@ case "${PHP_LINE}" in
         ;;
 esac
 
+# PV_STRIP_EXTENSIONS=a,b drops extensions from this build: for narrowing
+# down a build that compiles but misbehaves, one extension at a time.
+for ext in ${PV_STRIP_EXTENSIONS//,/ }; do
+    strip_ext "${ext}"
+done
+
 # --- FrankenPHP -----------------------------------------------------------
 # PV_FRANKENPHP_VERSION=<x.y.z> builds a static FrankenPHP for this PHP line
 # instead of the php/php-fpm runtime: the same extensions and patches, but
