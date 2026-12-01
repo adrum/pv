@@ -9,6 +9,7 @@ description: Every pv command.
 |---|---|
 | `pv install <version>` | install `8.4`, `8.4.3` or `latest` (`--force` reinstalls) |
 | `pv install <version> --frankenphp` | also install the FrankenPHP built for that exact PHP (8.2 and newer) as the version's `frankenphp`, reachable through `pv which`, `pv run` and the shim |
+| `pv install <version> --frankenphp=mercure-redis` | the same, plus [opencure](https://github.com/adrum/opencure), a Redis Streams transport so several Mercure hubs share updates (`transport redis` in the `mercure` directive). opencure is AGPL-3.0, so this variant is published separately from the standard build |
 | `pv uninstall <version>` | remove an installed version |
 | `pv list` | installed versions, the active one marked with its source |
 | `pv list --remote` | what can be installed — newest 3 patches per line, `--all` for every one |
