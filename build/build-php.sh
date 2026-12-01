@@ -129,6 +129,13 @@ XDEBUG_URL="https://xdebug.org/files/xdebug-3.5.3.tgz"
 # one; those pin it below.
 SSH2_URL=""
 
+# Extension sources a line takes from somewhere other than spc's default, as
+# "<spc source>:<url>". Every source any line overrides is also re-fetched by
+# every line (CUSTOMIZABLE_SOURCES), or the shared download cache would hand
+# one line's override to the next.
+CUSTOM_SOURCES=()
+CUSTOMIZABLE_SOURCES="apcu,igbinary,msgpack,redis"
+
 strip_ext() {
     EXTENSIONS="$(echo "${EXTENSIONS}" | tr ',' '\n' | grep -v "^$1$" | paste -sd, -)"
 }
@@ -186,22 +193,25 @@ case "${PHP_LINE}" in
         SHARED_EXTENSIONS="${SHARED_EXTENSIONS#,}"
         SHARED_EXTENSIONS="${SHARED_EXTENSIONS%,}"
         XDEBUG_URL=""
-        # APCu 5.1.28, its newest release, does not compile against 8.6
-        # (XtOffsetOf and php_verror's params argument are gone). Its master
-        # has the fixes, but 5.1.29 is unreleased, so 8.6 ships without APCu
-        # until it is out, as it does without an alpha Xdebug.
-        strip_ext apcu
-        # The same for igbinary 3.2.17RC1 (zval_dtor() and
-        # unserialize_callback_func, igbinary/igbinary#408 and #419) and
-        # redis 6.3.0 (zval_dtor(), INI_INT() and more, phpredis#2884, #2888
-        # and #2900): fixed upstream, not released. imagick's breakage is only
-        # two removed aliases, so it is renamed in place instead
-        # (patch_imagick_php86_aliases in spc-patches.sh).
-        strip_ext igbinary
-        strip_ext redis
-        # msgpack 3.0.1 reads PG(unserialize_callback_func) as a char*, and it
-        # is a zend_string in 8.6 (msgpack/msgpack-php#185, unreleased).
-        strip_ext msgpack
+        # The newest releases of these do not compile against 8.6, so 8.6
+        # builds them from sources that do, each pinned so a build is
+        # reproducible. Move each back to its PECL release once one ships:
+        #   - APCu 5.1.28: XtOffsetOf and php_verror's params argument are
+        #     gone. 5.1.29 was tagged and reverted; master has the fixes.
+        #   - igbinary 3.2.17RC1: zval_dtor() and unserialize_callback_func
+        #     (igbinary/igbinary#408, #419), fixed on master.
+        #   - msgpack 3.0.1: PG(unserialize_callback_func) is a zend_string
+        #     (msgpack/msgpack-php#185), fixed on master.
+        #   - redis 6.3.0: zval_dtor(), INI_INT() and more (phpredis#2884,
+        #     #2888, #2900), fixed in 6.4.0RC2.
+        # imagick's breakage is only two removed aliases, so it is renamed in
+        # place instead (patch_imagick_php86_aliases in spc-patches.sh).
+        CUSTOM_SOURCES+=(
+            "apcu:https://github.com/krakjoe/apcu/archive/5f76aa6322da038885e4eeb2b59f9708a4266206.tar.gz"
+            "igbinary:https://github.com/igbinary/igbinary/archive/938c05d3eb953663b20f4bcc7ca5b4cafb249b52.tar.gz"
+            "msgpack:https://github.com/msgpack/msgpack-php/archive/4a6890850a9065f9a211951df4fc39c5a4c498ab.tar.gz"
+            "redis:https://pecl.php.net/get/redis-6.4.0RC2.tgz"
+        )
         # spc 2.8.6 patches phpmicro's sources into php-src whether or not
         # micro is built, picking each patch's series for the line from 8.0
         # to 8.5. 8.6 is not in its list, and PHP reads the failed lookup as
@@ -320,7 +330,8 @@ fi
 # build and its recorded fingerprint cannot disagree about it.
 PHP_TARGET="${PV_PHP_VERSION:-$(python3 "${SCRIPT_DIR}/resolve-php-version.py" "${PHP_LINE}")}"
 echo ">>> resolving sources for PHP ${PHP_TARGET}"
-# php-src, Xdebug and ssh2 are always re-fetched: spc treats any cached copy
+# php-src, Xdebug, ssh2 and every CUSTOMIZABLE_SOURCES entry are always
+# re-fetched: spc treats any cached copy
 # as satisfying the request, so a download cache filled by another line would
 # silently build that line's php-src, or its pinned Xdebug or ssh2, into this
 # one.
@@ -332,7 +343,8 @@ until spc download ${FRANKENPHP_URL:+frankenphp} \
     ${XDEBUG_URL:+--custom-url="xdebug:${XDEBUG_URL}"} \
     ${SSH2_URL:+--custom-url="ext-ssh2:${SSH2_URL}"} \
     ${FRANKENPHP_URL:+--custom-url="frankenphp:${FRANKENPHP_URL}"} \
-    --ignore-cache-sources="php-src,xdebug,ext-ssh2${FRANKENPHP_URL:+,frankenphp}"
+    ${CUSTOM_SOURCES[@]+"${CUSTOM_SOURCES[@]/#/--custom-url=}"} \
+    --ignore-cache-sources="php-src,xdebug,ext-ssh2,${CUSTOMIZABLE_SOURCES}${FRANKENPHP_URL:+,frankenphp}"
 do
     attempts=$((attempts + 1))
     if [[ "${attempts}" -ge 4 ]]; then
