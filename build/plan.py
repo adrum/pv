@@ -309,8 +309,15 @@ def published(manifest_url: str) -> dict[tuple[str, str], str]:
     return {k: v[1] for k, v in newest.items()}
 
 
+def listed(value: str) -> list[str]:
+    """A comma-separated input, where "none" means nothing. A manual run cannot
+    pass an empty input: GitHub replaces it with the input's default."""
+    items = [item.strip() for item in value.split(",") if item.strip()]
+    return [] if items == ["none"] else items
+
+
 def main() -> int:
-    lines = [l.strip() for l in os.environ["LINES"].split(",") if l.strip()]
+    lines = listed(os.environ["LINES"])
     platforms = [p.strip() for p in os.environ["PLATFORMS"].split(",") if p.strip()]
     force = os.environ.get("FORCE", "").lower() in ("1", "true", "yes")
     unknown = [p for p in platforms if p not in RUNNERS]
@@ -339,8 +346,8 @@ def main() -> int:
                 "frankenphp": "",
             })
 
-    franken_lines = [l.strip() for l in os.environ.get("FRANKENPHP_LINES", FRANKENPHP_LINES).split(",") if l.strip()]
-    franken_platforms = [p.strip() for p in os.environ.get("FRANKENPHP_PLATFORMS", FRANKENPHP_PLATFORMS).split(",") if p.strip()]
+    franken_lines = listed(os.environ.get("FRANKENPHP_LINES", FRANKENPHP_LINES))
+    franken_platforms = listed(os.environ.get("FRANKENPHP_PLATFORMS", FRANKENPHP_PLATFORMS))
     if franken_lines and franken_platforms:
         frankenphp = os.environ.get("FRANKENPHP_VERSION", "").removeprefix("v") or frankenphp_version()
         current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"])

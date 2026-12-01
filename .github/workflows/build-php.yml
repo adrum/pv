@@ -20,13 +20,13 @@ on:
   workflow_dispatch:
     inputs:
       lines:
-        description: 'PHP lines to build runtimes for, comma-separated (empty for none)'
+        description: 'PHP lines to build runtimes for, comma-separated, or none'
         default: '7.4,8.0,8.1,8.2,8.3,8.4,8.5,8.6'
       platforms:
         description: 'Platforms to build, comma-separated'
         default: 'darwin-arm64,darwin-x86_64,linux-x86_64,linux-arm64,windows-x86_64,windows-arm64'
       frankenphp_lines:
-        description: 'PHP lines to build FrankenPHP for, comma-separated (empty for none)'
+        description: 'PHP lines to build FrankenPHP for, comma-separated, or none'
         default: '8.2,8.3,8.4,8.5,8.6'
       frankenphp_platforms:
         description: 'Platforms to build FrankenPHP for, comma-separated'
