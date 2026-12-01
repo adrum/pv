@@ -24,11 +24,44 @@ pub const MIN_LINE: (u64, u64) = (8, 2);
 pub struct Outcome {
     /// The FrankenPHP version now installed.
     pub version: String,
+    /// The variant now installed; `None` for the standard build.
+    pub variant: Option<String>,
     pub changed: bool,
 }
 
+/// `standard` is the plain build; any other name is a variant the manifest
+/// may publish, such as `mercure-redis`.
+pub fn parse_variant(name: &str) -> Result<Option<String>> {
+    match name {
+        "" | "standard" => Ok(None),
+        name if name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') =>
+        {
+            Ok(Some(name.to_string()))
+        }
+        name => Err(Failed::new(
+            exit::USAGE,
+            format!("`{name}` is not a FrankenPHP variant, such as standard or mercure-redis"),
+        )),
+    }
+}
+
+/// How a variant reads in messages: "FrankenPHP" or "FrankenPHP (mercure-redis)".
+pub fn describe(variant: Option<&str>) -> String {
+    match variant {
+        None => "FrankenPHP".to_string(),
+        Some(variant) => format!("FrankenPHP ({variant})"),
+    }
+}
+
 /// Why there is no FrankenPHP for `version`, as an error a user can act on.
-pub fn not_published(manifest: &Manifest, version: &Version, platform: &str) -> anyhow::Error {
+pub fn not_published(
+    manifest: &Manifest,
+    version: &Version,
+    platform: &str,
+    variant: Option<&str>,
+) -> anyhow::Error {
     let line = version.line();
     if line < MIN_LINE {
         return Failed::new(
@@ -40,7 +73,7 @@ pub fn not_published(manifest: &Manifest, version: &Version, platform: &str) -> 
         );
     }
     let same_line: Vec<String> = manifest
-        .frankenphp_versions(platform)
+        .frankenphp_versions(platform, variant)
         .into_iter()
         .filter(|candidate| candidate.line() == line)
         .map(|candidate| candidate.to_string())
@@ -55,7 +88,10 @@ pub fn not_published(manifest: &Manifest, version: &Version, platform: &str) -> 
     };
     Failed::new(
         exit::NOT_PUBLISHED,
-        format!("no FrankenPHP is published for PHP {version} on {platform} — {hint}"),
+        format!(
+            "no {} is published for PHP {version} on {platform} — {hint}",
+            describe(variant)
+        ),
     )
 }
 
@@ -65,11 +101,12 @@ pub fn install(
     manifest: &Manifest,
     version: &Version,
     platform: &str,
+    variant: Option<&str>,
     force: bool,
 ) -> Result<Outcome> {
     let artifact = manifest
-        .frankenphp_artifact(version, platform)
-        .ok_or_else(|| not_published(manifest, version, platform))?;
+        .frankenphp_artifact(version, platform, variant)
+        .ok_or_else(|| not_published(manifest, version, platform, variant))?;
     let expected = artifact.verified_sha256()?;
     let frankenphp = artifact
         .frankenphp
@@ -88,6 +125,7 @@ pub fn install(
     {
         return Ok(Outcome {
             version: frankenphp,
+            variant: variant.map(str::to_string),
             changed: false,
         });
     }
@@ -139,6 +177,7 @@ pub fn install(
 
     record.frankenphp = Some(FrankenphpRecord {
         version: frankenphp.clone(),
+        variant: variant.map(str::to_string),
         file: artifact.file.clone(),
         sha256: expected.to_string(),
         url: artifact.url.clone(),
@@ -150,6 +189,7 @@ pub fn install(
 
     Ok(Outcome {
         version: frankenphp,
+        variant: variant.map(str::to_string),
         changed: true,
     })
 }
@@ -167,17 +207,27 @@ mod tests {
     }
 
     #[test]
+    fn standard_is_the_plain_build() {
+        assert_eq!(parse_variant("standard").unwrap(), None);
+        assert_eq!(
+            parse_variant("mercure-redis").unwrap().as_deref(),
+            Some("mercure-redis")
+        );
+        assert!(parse_variant("Mercure Redis").is_err());
+    }
+
+    #[test]
     fn says_frankenphp_needs_php_8_2() {
-        let error = not_published(&manifest(), &Version::new(8, 1, 34), "darwin-arm64");
+        let error = not_published(&manifest(), &Version::new(8, 1, 34), "darwin-arm64", None);
         assert!(error.to_string().contains("8.2 and newer"), "{error}");
         assert_eq!(exit::code_for(&error), exit::NOT_PUBLISHED);
     }
 
     #[test]
     fn names_the_patches_of_the_line_that_have_one() {
-        let error = not_published(&manifest(), &Version::new(8, 4, 27), "darwin-arm64");
+        let error = not_published(&manifest(), &Version::new(8, 4, 27), "darwin-arm64", None);
         assert!(error.to_string().contains("8.4.28"), "{error}");
-        let error = not_published(&manifest(), &Version::new(8, 5, 13), "darwin-arm64");
+        let error = not_published(&manifest(), &Version::new(8, 5, 13), "darwin-arm64", None);
         assert!(error.to_string().contains("none is published"), "{error}");
     }
 }

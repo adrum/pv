@@ -83,9 +83,16 @@ enum Command {
         /// Reinstall even when the same artifact is already installed
         #[arg(long)]
         force: bool,
-        /// Also install FrankenPHP built for this exact PHP, as `frankenphp`
-        #[arg(long)]
-        frankenphp: bool,
+        /// Also install FrankenPHP built for this exact PHP, as `frankenphp`.
+        /// `--frankenphp=mercure-redis` picks a variant with extra Caddy modules.
+        #[arg(
+            long,
+            value_name = "VARIANT",
+            num_args = 0..=1,
+            require_equals = true,
+            default_missing_value = "standard"
+        )]
+        frankenphp: Option<String>,
     },
     /// Remove an installed PHP version
     Uninstall {
@@ -222,7 +229,7 @@ fn run() -> Result<ExitCode> {
             version,
             force,
             frankenphp,
-        } => cmd_install(&version, force, frankenphp),
+        } => cmd_install(&version, force, frankenphp.as_deref()),
         Command::Uninstall { version } => cmd_uninstall(&version),
         Command::List(args) => cmd_list(args.remote, args.all, format),
         Command::Pin { version } => cmd_pin(&version),
@@ -289,8 +296,9 @@ fn current_resolution() -> Result<Resolution> {
     })
 }
 
-fn cmd_install(version: &str, force: bool, frankenphp: bool) -> Result<ExitCode> {
+fn cmd_install(version: &str, force: bool, frankenphp: Option<&str>) -> Result<ExitCode> {
     let selector: Selector = version.parse()?;
+    let frankenphp = frankenphp.map(frankenphp::parse_variant).transpose()?;
     let outcome = install::install(&selector, force, frankenphp)?;
     warn_if_end_of_life(&outcome.version);
     if !outcome.native {
@@ -311,8 +319,13 @@ fn cmd_install(version: &str, force: bool, frankenphp: bool) -> Result<ExitCode>
         } else {
             "already has"
         };
+        let variant = frankenphp
+            .variant
+            .as_deref()
+            .map(|variant| format!(" ({variant})"))
+            .unwrap_or_default();
         format!(
-            "{verb} FrankenPHP {} for PHP {} — run it with `frankenphp` or `pv run frankenphp`",
+            "{verb} FrankenPHP {}{variant} for PHP {} — run it with `frankenphp` or `pv run frankenphp`",
             frankenphp.version, outcome.version
         )
     });
@@ -430,15 +443,14 @@ fn build_of(version: &Version) -> Option<String> {
     installs::read_record(version).ok().flatten()?.build
 }
 
-/// The FrankenPHP installed into `version`, if any.
+/// The FrankenPHP installed into `version`, if any: "1.14.0", or
+/// "1.14.0 mercure-redis" for a variant.
 fn frankenphp_of(version: &Version) -> Option<String> {
-    Some(
-        installs::read_record(version)
-            .ok()
-            .flatten()?
-            .frankenphp?
-            .version,
-    )
+    let frankenphp = installs::read_record(version).ok().flatten()?.frankenphp?;
+    Some(match frankenphp.variant {
+        Some(variant) => format!("{} {variant}", frankenphp.version),
+        None => frankenphp.version,
+    })
 }
 
 fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
@@ -452,9 +464,10 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
         let available = manifest.php_versions_any(&platforms);
         let frankenphp_for = |version: &Version| {
             manifest
-                .frankenphp_artifact(version, platform)
+                .frankenphp_artifact(version, platform, None)
                 .map(|artifact| artifact.frankenphp.clone().unwrap_or_default())
         };
+        let variants_for = |version: &Version| manifest.frankenphp_variants_for(version, platform);
         if available.is_empty() {
             format.emit(
                 serde_json::json!({ "platform": platform, "available": [] }),
@@ -491,6 +504,7 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
                     "version": version.to_string(),
                     "installed": installed.contains(version),
                     "frankenphp": frankenphp_for(version),
+                    "frankenphp_variants": variants_for(version),
                 })).collect::<Vec<_>>(),
             }),
             || {
@@ -500,8 +514,16 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
                     } else {
                         ""
                     };
+                    let variants = variants_for(version);
                     let frankenphp = frankenphp_for(version)
-                        .map(|frankenphp| format!("  [frankenphp {frankenphp}]"))
+                        .map(|frankenphp| {
+                            let mut tag = format!("  [frankenphp {frankenphp}");
+                            for variant in &variants {
+                                tag.push_str(&format!(", {variant}"));
+                            }
+                            tag.push(']');
+                            tag
+                        })
                         .unwrap_or_default();
                     println!("{version}{marker}{frankenphp}");
                 }

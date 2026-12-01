@@ -17,7 +17,8 @@
 //!   "pv": { "0.1.0": { "darwin-arm64": { … } } },
 //!   "frankenphp": {
 //!     "8.4.28": { "darwin-arm64": { …, "frankenphp": "1.14.0" } }
-//!   }
+//!   },
+//!   "frankenphp_variants": { "mercure-redis": { "8.4.28": { … } } }
 //! }
 //! ```
 //!
@@ -96,6 +97,8 @@ pub struct Manifest {
     /// PHP version → platform → the FrankenPHP built against that exact PHP,
     /// which installs into the version as `bin/frankenphp`.
     pub frankenphp: BTreeMap<String, BTreeMap<String, Artifact>>,
+    /// The same, per variant: builds with extra Caddy modules.
+    pub frankenphp_variants: BTreeMap<String, BTreeMap<String, BTreeMap<String, Artifact>>>,
 }
 
 /// Manifest schema this build understands.
@@ -181,15 +184,48 @@ impl Manifest {
             .map(|artifact| (preferred, artifact))
     }
 
+    /// PHP version → platform → artifact, for the standard build (`None`)
+    /// or a variant.
+    fn frankenphp_builds(
+        &self,
+        variant: Option<&str>,
+    ) -> Option<&BTreeMap<String, BTreeMap<String, Artifact>>> {
+        match variant {
+            None => Some(&self.frankenphp),
+            Some(variant) => self.frankenphp_variants.get(variant),
+        }
+    }
+
     /// The FrankenPHP built against exactly this PHP, for a platform.
-    pub fn frankenphp_artifact(&self, version: &Version, platform: &str) -> Option<&Artifact> {
-        self.frankenphp.get(&version.to_string())?.get(platform)
+    pub fn frankenphp_artifact(
+        &self,
+        version: &Version,
+        platform: &str,
+        variant: Option<&str>,
+    ) -> Option<&Artifact> {
+        self.frankenphp_builds(variant)?
+            .get(&version.to_string())?
+            .get(platform)
+    }
+
+    /// The variants published for this PHP and platform, by name.
+    pub fn frankenphp_variants_for(&self, version: &Version, platform: &str) -> Vec<&str> {
+        self.frankenphp_variants
+            .keys()
+            .filter(|variant| {
+                self.frankenphp_artifact(version, platform, Some(variant))
+                    .is_some()
+            })
+            .map(String::as_str)
+            .collect()
     }
 
     /// PHP versions with a FrankenPHP build for a platform, oldest first.
-    pub fn frankenphp_versions(&self, platform: &str) -> Vec<Version> {
-        let mut versions: Vec<Version> = self
-            .frankenphp
+    pub fn frankenphp_versions(&self, platform: &str, variant: Option<&str>) -> Vec<Version> {
+        let Some(builds) = self.frankenphp_builds(variant) else {
+            return Vec::new();
+        };
+        let mut versions: Vec<Version> = builds
             .iter()
             .filter(|(_, builds)| builds.contains_key(platform))
             .filter_map(|(version, _)| version.parse().ok())
@@ -286,17 +322,47 @@ mod tests {
         }"#;
         let manifest = Manifest::parse(body).unwrap();
         let found = manifest
-            .frankenphp_artifact(&Version::new(8, 4, 28), "darwin-arm64")
+            .frankenphp_artifact(&Version::new(8, 4, 28), "darwin-arm64", None)
             .unwrap();
         assert_eq!(found.frankenphp.as_deref(), Some("1.14.0"));
         assert!(
             manifest
-                .frankenphp_artifact(&Version::new(8, 4, 27), "darwin-arm64")
+                .frankenphp_artifact(&Version::new(8, 4, 27), "darwin-arm64", None)
                 .is_none()
         );
         assert_eq!(
-            manifest.frankenphp_versions("darwin-arm64"),
+            manifest.frankenphp_versions("darwin-arm64", None),
             vec![Version::new(8, 4, 28)]
+        );
+    }
+
+    #[test]
+    fn variants_are_kept_apart_from_the_standard_build() {
+        let body = r#"{
+          "frankenphp": {"8.4.28": {"darwin-arm64": {"file": "a", "url": "u", "sha256": "s"}}},
+          "frankenphp_variants": {"mercure-redis": {
+            "8.4.28": {"darwin-arm64": {"file": "b", "url": "u", "sha256": "s"}}
+          }}
+        }"#;
+        let manifest = Manifest::parse(body).unwrap();
+        let version = Version::new(8, 4, 28);
+        let variant = manifest
+            .frankenphp_artifact(&version, "darwin-arm64", Some("mercure-redis"))
+            .unwrap();
+        assert_eq!(variant.file, "b");
+        assert!(
+            manifest
+                .frankenphp_artifact(&version, "darwin-arm64", Some("other"))
+                .is_none()
+        );
+        assert_eq!(
+            manifest.frankenphp_variants_for(&version, "darwin-arm64"),
+            vec!["mercure-redis"]
+        );
+        assert!(
+            manifest
+                .frankenphp_variants_for(&version, "linux-x86_64")
+                .is_empty()
         );
     }
 

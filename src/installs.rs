@@ -44,6 +44,10 @@ pub struct ArtifactRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FrankenphpRecord {
     pub version: String,
+    /// The variant installed, such as "mercure-redis"; absent for the
+    /// standard build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub variant: Option<String>,
     pub file: String,
     pub sha256: String,
     pub url: String,

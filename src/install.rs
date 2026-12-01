@@ -29,8 +29,13 @@ pub struct Outcome {
     pub frankenphp: Option<frankenphp::Outcome>,
 }
 
-/// Install a PHP, and with `with_frankenphp` the FrankenPHP built for it.
-pub fn install(selector: &Selector, force: bool, with_frankenphp: bool) -> Result<Outcome> {
+/// Install a PHP, and with `with_frankenphp` the FrankenPHP built for it:
+/// `Some(None)` for the standard build, `Some(Some(variant))` for a variant.
+pub fn install(
+    selector: &Selector,
+    force: bool,
+    with_frankenphp: Option<Option<String>>,
+) -> Result<Outcome> {
     let config = Config::load()?;
     let platforms = platform::candidates()?;
     let manifest = Manifest::fetch(&config.manifest_url())?;
@@ -53,8 +58,17 @@ pub fn install(selector: &Selector, force: bool, with_frankenphp: bool) -> Resul
     let expected = artifact.verified_sha256()?;
     // Refuse before downloading anything when the FrankenPHP asked for does
     // not exist, rather than installing the PHP and then failing.
-    if with_frankenphp && manifest.frankenphp_artifact(&version, &platform).is_none() {
-        return Err(frankenphp::not_published(&manifest, &version, &platform));
+    if let Some(variant) = &with_frankenphp
+        && manifest
+            .frankenphp_artifact(&version, &platform, variant.as_deref())
+            .is_none()
+    {
+        return Err(frankenphp::not_published(
+            &manifest,
+            &version,
+            &platform,
+            variant.as_deref(),
+        ));
     }
 
     // Everything below writes to paths derived from the version — the cache
@@ -68,16 +82,18 @@ pub fn install(selector: &Selector, force: bool, with_frankenphp: bool) -> Resul
 
     // A FrankenPHP already in the version is kept across a new build of it:
     // the swap below replaces the whole tree, binary included.
-    let had_frankenphp =
-        installs::read_record(&version)?.is_some_and(|record| record.frankenphp.is_some());
+    let kept_frankenphp: Option<Option<String>> = installs::read_record(&version)?
+        .and_then(|record| record.frankenphp)
+        .map(|frankenphp| frankenphp.variant);
 
     if !force
         && installs::is_installed(&version)?
         && let Some(record) = installs::read_record(&version)?
         && record.sha256 == expected
     {
-        let frankenphp = if with_frankenphp {
-            let outcome = frankenphp::install(&manifest, &version, &platform, force)?;
+        let frankenphp = if let Some(variant) = &with_frankenphp {
+            let outcome =
+                frankenphp::install(&manifest, &version, &platform, variant.as_deref(), force)?;
             shims::sync()?;
             Some(outcome)
         } else {
@@ -174,12 +190,18 @@ pub fn install(selector: &Selector, force: bool, with_frankenphp: bool) -> Resul
         },
     )?;
 
-    let frankenphp = if with_frankenphp {
-        Some(frankenphp::install(&manifest, &version, &platform, force)?)
-    } else if had_frankenphp {
+    let frankenphp = if let Some(variant) = &with_frankenphp {
+        Some(frankenphp::install(
+            &manifest,
+            &version,
+            &platform,
+            variant.as_deref(),
+            force,
+        )?)
+    } else if let Some(variant) = &kept_frankenphp {
         // Carried over rather than asked for: losing it is worth a warning,
         // not a failed install of the PHP itself.
-        match frankenphp::install(&manifest, &version, &platform, force) {
+        match frankenphp::install(&manifest, &version, &platform, variant.as_deref(), force) {
             Ok(outcome) => Some(outcome),
             Err(error) => {
                 eprintln!(
