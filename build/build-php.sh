@@ -456,16 +456,17 @@ if [[ -n "${PV_BACKPORTS:-}" ]]; then
 fi
 
 # --- Package FrankenPHP ---------------------------------------------------
-# A FrankenPHP build ships one binary, named for both versions it carries so
-# one release can hold every (FrankenPHP, PHP line, platform):
-#   frankenphp-1.14.0-php8.4-darwin-arm64.tar.gz
+# A FrankenPHP build ships one binary, named for both versions it carries.
+# It is built for the same PHP release as the runtime in the same wave, so it
+# installs beside that runtime as its bin/frankenphp:
+#   frankenphp-1.14.0-php8.4.28-darwin-arm64.tar.gz
 # The CLI php from the same compile is verified first: it is the same libphp
 # with the same extensions, and verify-php.sh already knows how to check them.
 if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     FRANKENPHP_BIN="${SPC_DIR}/buildroot/bin/frankenphp"
     [[ -x "${FRANKENPHP_BIN}" ]] || { echo "error: spc build produced no frankenphp binary" >&2; exit 1; }
 
-    ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}-php${PHP_LINE}-${PLATFORM}"
+    ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}-php${PHP_VERSION}-${PLATFORM}"
     TARBALL="${ARCHIVE_ROOT}.tar.gz"
     rm -rf "${STAGE_DIR}"
     mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/bin"
@@ -496,8 +497,6 @@ EOF
     tar -czf "${DIST_DIR}/${TARBALL}" -C "${STAGE_DIR}" "${ARCHIVE_ROOT}"
     (cd "${DIST_DIR}" && shasum -a 256 "${TARBALL}" > "${TARBALL}.sha256")
     echo "pv build $(date -u +%Y-%m-%d)" > "${DIST_DIR}/${TARBALL}.build"
-    # The full PHP version inside, for the manifest: the name only has the line.
-    echo "${PHP_VERSION}" > "${DIST_DIR}/${TARBALL}.php"
     echo ">>> packaged ${TARBALL}"
     exit 0
 fi

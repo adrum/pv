@@ -275,16 +275,15 @@ def frankenphp_fingerprint(frankenphp: str, line: str, platform: str, upstream: 
     return hashlib.sha256(blob).hexdigest(), version
 
 
-def published_frankenphp(manifest_url: str, frankenphp: str) -> dict[tuple[str, str], str]:
-    """(line, platform) → the fingerprint published for this FrankenPHP version."""
+def published_frankenphp(manifest_url: str) -> dict[tuple[str, str], str]:
+    """(PHP version, platform) → the fingerprint of its published FrankenPHP."""
     try:
         manifest = json.loads(fetch(manifest_url))
     except Exception:  # noqa: BLE001 — published() already said so
         return {}
-    builds = (manifest.get("frankenphp") or {}).get(frankenphp) or {}
     return {
-        (line, platform): (entry or {}).get("inputs", "")
-        for line, platforms in builds.items()
+        (version, platform): (entry or {}).get("inputs", "")
+        for version, platforms in (manifest.get("frankenphp") or {}).items()
         for platform, entry in platforms.items()
     }
 
@@ -344,13 +343,13 @@ def main() -> int:
     franken_platforms = [p.strip() for p in os.environ.get("FRANKENPHP_PLATFORMS", FRANKENPHP_PLATFORMS).split(",") if p.strip()]
     if franken_lines and franken_platforms:
         frankenphp = os.environ.get("FRANKENPHP_VERSION", "").removeprefix("v") or frankenphp_version()
-        current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"], frankenphp)
+        current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"])
         for platform in franken_platforms:
             if platform not in RUNNERS or platform.startswith("windows-"):
                 raise SystemExit(f"FrankenPHP is not built for {platform}")
             for line in franken_lines:
                 inputs, version = frankenphp_fingerprint(frankenphp, line, platform, upstream)
-                if not force and current_fp.get((line, platform)) == inputs:
+                if not force and current_fp.get((version, platform)) == inputs:
                     print(f"skip  frankenphp {frankenphp} {line} {platform}: unchanged", file=sys.stderr)
                     continue
                 print(f"build frankenphp {frankenphp} {line} {platform}", file=sys.stderr)

@@ -171,7 +171,6 @@ jobs:
             dist/*.tar.gz.sha256
             dist/*.tar.gz.build
             dist/*.tar.gz.inputs
-            dist/*.tar.gz.php
           if-no-files-found: error
 
   publish:
@@ -190,7 +189,7 @@ jobs:
           path: incoming
       - run: |
           mkdir -p dist
-          find incoming -type f \( -name '*.tar.gz' -o -name '*.sha256' -o -name '*.build' -o -name '*.inputs' -o -name '*.php' \) -exec cp {} dist/ \;
+          find incoming -type f \( -name '*.tar.gz' -o -name '*.sha256' -o -name '*.build' -o -name '*.inputs' \) -exec cp {} dist/ \;
           ls -l dist
 
       - name: Ensure the rolling release exists
