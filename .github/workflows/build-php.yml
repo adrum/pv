@@ -27,10 +27,10 @@ on:
         default: 'darwin-arm64,darwin-x86_64,linux-x86_64,linux-arm64,windows-x86_64,windows-arm64'
       frankenphp_lines:
         description: 'PHP lines to build FrankenPHP for, comma-separated (empty for none)'
-        default: '8.2,8.3,8.4,8.5'
+        default: '8.2,8.3,8.4,8.5,8.6'
       frankenphp_platforms:
         description: 'Platforms to build FrankenPHP for, comma-separated'
-        default: 'darwin-arm64,linux-arm64,linux-x86_64'
+        default: 'darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64'
       frankenphp_version:
         description: 'FrankenPHP version (empty for the newest release older than a day)'
         default: ''
@@ -61,8 +61,8 @@ jobs:
         env:
           LINES: ${{ github.event_name == 'schedule' && '7.4,8.0,8.1,8.2,8.3,8.4,8.5,8.6' || inputs.lines }}
           PLATFORMS: ${{ inputs.platforms || 'darwin-arm64,darwin-x86_64,linux-x86_64,linux-arm64,windows-x86_64,windows-arm64' }}
-          FRANKENPHP_LINES: ${{ github.event_name == 'schedule' && '8.2,8.3,8.4,8.5' || inputs.frankenphp_lines }}
-          FRANKENPHP_PLATFORMS: ${{ inputs.frankenphp_platforms || 'darwin-arm64,linux-arm64,linux-x86_64' }}
+          FRANKENPHP_LINES: ${{ github.event_name == 'schedule' && '8.2,8.3,8.4,8.5,8.6' || inputs.frankenphp_lines }}
+          FRANKENPHP_PLATFORMS: ${{ inputs.frankenphp_platforms || 'darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64' }}
           FRANKENPHP_VERSION: ${{ inputs.frankenphp_version }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force || false }}

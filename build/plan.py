@@ -117,8 +117,8 @@ FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh"]
 
 # FrankenPHP builds: PHP lines FrankenPHP supports, on the platforms where
 # spc builds it (Windows uses upstream's own zip).
-FRANKENPHP_LINES = "8.2,8.3,8.4,8.5"
-FRANKENPHP_PLATFORMS = "darwin-arm64,linux-arm64,linux-x86_64"
+FRANKENPHP_LINES = "8.2,8.3,8.4,8.5,8.6"
+FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64"
 FRANKENPHP_RELEASES = "https://api.github.com/repos/php/frankenphp/releases?per_page=20"
 
 # Rebuild everything this often anyway: static-php-cli and php.net fetch
