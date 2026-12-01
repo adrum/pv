@@ -24,12 +24,15 @@ from pathlib import Path
 ARTIFACT = re.compile(
     r"^(?P<kind>php|pv)-(?P<version>\d+\.\d+\.\d+)-(?P<platform>[a-z0-9_]+-[a-z0-9_]+)\.tar\.gz$"
 )
-# frankenphp-<frankenphp version>-php<php version>-<platform>.tar.gz, built
-# for the same PHP release as the runtime beside it. Published under
-# manifest["frankenphp"][<php version>][<platform>], with the FrankenPHP
-# version in the entry: pv installs it into that PHP's bin/.
+# frankenphp-<frankenphp version>[-<variant>]-php<php version>-<platform>.tar.gz,
+# built for the same PHP release as the runtime beside it. The standard build
+# is published under manifest["frankenphp"][<php version>][<platform>], a
+# variant (extra Caddy modules) under
+# manifest["frankenphp_variants"][<variant>][<php version>][<platform>], each
+# with the FrankenPHP version in the entry: pv installs it into that PHP's bin/.
 FRANKENPHP_ARTIFACT = re.compile(
-    r"^frankenphp-(?P<frankenphp>\d+\.\d+\.\d+)-php(?P<version>\d+\.\d+\.\d+)-(?P<platform>[a-z0-9_]+-[a-z0-9_]+)\.tar\.gz$"
+    r"^frankenphp-(?P<frankenphp>\d+\.\d+\.\d+)(?:-(?P<variant>[a-z][a-z0-9-]*?))?"
+    r"-php(?P<version>\d+\.\d+\.\d+)-(?P<platform>[a-z0-9_]+-[a-z0-9_]+)\.tar\.gz$"
 )
 SCHEMA = 1
 
@@ -117,6 +120,7 @@ def main() -> int:
     # The first FrankenPHP builds were published by FrankenPHP version and
     # PHP line instead; carrying those forward would leave a manifest pv
     # cannot read.
+    manifest.setdefault("frankenphp_variants", {})
     manifest["frankenphp"] = {
         version: platforms
         for version, platforms in (manifest.get("frankenphp") or {}).items()
@@ -158,7 +162,12 @@ def main() -> int:
             entry["inputs"] = inputs
         if franken:
             entry["frankenphp"] = franken["frankenphp"]
-            manifest["frankenphp"].setdefault(franken["version"], {})[platform] = entry
+            builds = (
+                manifest["frankenphp_variants"].setdefault(franken["variant"], {})
+                if franken["variant"]
+                else manifest["frankenphp"]
+            )
+            builds.setdefault(franken["version"], {})[platform] = entry
             added += 1
             continue
         kind, version = match["kind"], match["version"]

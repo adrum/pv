@@ -3,7 +3,7 @@ set -euo pipefail
 
 # Verify a FrankenPHP binary before it becomes an artifact.
 #
-#   ./build/verify-frankenphp.sh <frankenphp> <frankenphp-version> <php-version>
+#   ./build/verify-frankenphp.sh <frankenphp> <frankenphp-version> <php-version> [variant]
 #
 # The PHP inside is checked by verify-php.sh against the CLI from the same
 # compile. This checks what only the frankenphp binary can get wrong: the
@@ -13,6 +13,7 @@ set -euo pipefail
 BIN="${1:?usage: verify-frankenphp.sh <frankenphp> <frankenphp-version> <php-version>}"
 FRANKENPHP_VERSION="${2:?}"
 PHP_VERSION="${3:?}"
+VARIANT="${4:-}"
 
 fail() { echo "verify: $*" >&2; exit 1; }
 
@@ -37,6 +38,14 @@ for module in frankenphp http.handlers.php http.handlers.mercure http.handlers.v
               http.encoders.br caddy.listeners.proxy_protocol; do
     grep -qx "${module}" <<<"${modules}" || fail "missing Caddy module ${module}"
 done
+case "${VARIANT}" in
+    "") ;;
+    mercure-redis)
+        grep -qx "http.handlers.mercure.redis" <<<"${modules}" ||
+            fail "the mercure-redis variant is missing opencure (http.handlers.mercure.redis)"
+        ;;
+    *) fail "unknown variant ${VARIANT}" ;;
+esac
 mercure="$("${BIN}" build-info | awk '$2 == "github.com/dunglas/mercure" {print $3; exit}')"
 echo "verify: modules ok (mercure ${mercure:-unknown})"
 

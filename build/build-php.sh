@@ -260,6 +260,31 @@ if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     STAGE_DIR="${STAGE_DIR}-frankenphp"
 fi
 
+# PV_FRANKENPHP_VARIANT picks extra Caddy modules. Each variant is its own
+# artifact, frankenphp-<version>-<variant>-php<php>-<platform>.tar.gz, so the
+# standard build carries nothing it does not need, and no AGPL code:
+#   mercure-redis  opencure (github.com/adrum/opencure, AGPL-3.0), a Redis
+#                  Streams transport so several Mercure hubs share updates
+#                  and history. Pinned by tag, like every other source.
+FRANKENPHP_VARIANT="${PV_FRANKENPHP_VARIANT:-}"
+FRANKENPHP_MODULES="--with github.com/dunglas/mercure/caddy --with github.com/dunglas/vulcain/caddy --with github.com/dunglas/caddy-cbrotli"
+OPENCURE_VERSION="v0.1.0"
+case "${FRANKENPHP_VARIANT}" in
+    "") ;;
+    mercure-redis)
+        [[ -n "${FRANKENPHP_VERSION}" ]] || { echo "error: PV_FRANKENPHP_VARIANT needs PV_FRANKENPHP_VERSION" >&2; exit 2; }
+        FRANKENPHP_MODULES+=" --with github.com/adrum/opencure@${OPENCURE_VERSION}"
+        SPC_DIR="${SPC_DIR%-"${PLATFORM}"}-${FRANKENPHP_VARIANT}-${PLATFORM}"
+        STAGE_DIR="${STAGE_DIR}-${FRANKENPHP_VARIANT}"
+        ;;
+    *) echo "error: unknown FrankenPHP variant ${FRANKENPHP_VARIANT}" >&2; exit 2 ;;
+esac
+# spc's env.ini leaves a value already in the environment alone. Written out
+# here so a variant adds to the standard set rather than replacing it.
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    export SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES="${FRANKENPHP_MODULES}"
+fi
+
 # --- spc ------------------------------------------------------------------
 # Pinned, by version and sha256. v2, because the v3 alphas ship broken
 # source-URL resolvers for libiconv and php-src, which fail late and look like
@@ -466,7 +491,7 @@ if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     FRANKENPHP_BIN="${SPC_DIR}/buildroot/bin/frankenphp"
     [[ -x "${FRANKENPHP_BIN}" ]] || { echo "error: spc build produced no frankenphp binary" >&2; exit 1; }
 
-    ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}-php${PHP_VERSION}-${PLATFORM}"
+    ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+-${FRANKENPHP_VARIANT}}-php${PHP_VERSION}-${PLATFORM}"
     TARBALL="${ARCHIVE_ROOT}.tar.gz"
     rm -rf "${STAGE_DIR}"
     mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/bin"
@@ -489,9 +514,24 @@ extensions as pv's PHP ${PHP_LINE} runtime (minus Xdebug).
 LICENSE is FrankenPHP's. licenses/ holds PHP's and every statically linked
 library's. Built from https://github.com/adrum/pv/tree/main/build.
 EOF
+    if [[ "${FRANKENPHP_VARIANT}" == "mercure-redis" ]]; then
+        # AGPL-3.0: the binary has to travel with opencure's license and a
+        # pointer to the exact source it was built from.
+        curl -fsSL --retry 3 -o "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/opencure-LICENSE.txt" \
+            "https://raw.githubusercontent.com/adrum/opencure/${OPENCURE_VERSION}/LICENSE"
+        cat >> "${STAGE_DIR}/${ARCHIVE_ROOT}/README.txt" <<EOF
+
+This is the mercure-redis variant: it also includes opencure ${OPENCURE_VERSION}, a
+Redis Streams transport for the Mercure hub (Caddy module
+http.handlers.mercure.redis). opencure is licensed under the GNU Affero
+General Public License v3.0 (licenses/opencure-LICENSE.txt); its source,
+exactly as built here, is at
+https://github.com/adrum/opencure/tree/${OPENCURE_VERSION}
+EOF
+    fi
 
     "${SCRIPT_DIR}/verify-frankenphp.sh" "${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp" \
-        "${FRANKENPHP_VERSION}" "${PHP_VERSION}"
+        "${FRANKENPHP_VERSION}" "${PHP_VERSION}" "${FRANKENPHP_VARIANT}"
 
     mkdir -p "${DIST_DIR}"
     tar -czf "${DIST_DIR}/${TARBALL}" -C "${STAGE_DIR}" "${ARCHIVE_ROOT}"
