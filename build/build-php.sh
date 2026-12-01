@@ -268,7 +268,7 @@ fi
 #                  and history. Pinned by tag, like every other source.
 FRANKENPHP_VARIANT="${PV_FRANKENPHP_VARIANT:-}"
 FRANKENPHP_MODULES="--with github.com/dunglas/mercure/caddy --with github.com/dunglas/vulcain/caddy --with github.com/dunglas/caddy-cbrotli"
-OPENCURE_VERSION="v0.1.0"
+OPENCURE_VERSION="v0.1.1"
 case "${FRANKENPHP_VARIANT}" in
     "") ;;
     mercure-redis)
