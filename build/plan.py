@@ -119,6 +119,9 @@ FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh"]
 # spc builds it (Windows uses upstream's own zip).
 FRANKENPHP_LINES = "8.2,8.3,8.4,8.5,8.6"
 FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64"
+# Variants, each a separate artifact with extra Caddy modules (see
+# build-php.sh). "standard" is the plain build.
+FRANKENPHP_VARIANTS = "standard"
 FRANKENPHP_RELEASES = "https://api.github.com/repos/php/frankenphp/releases?per_page=20"
 
 # Rebuild everything this often anyway: static-php-cli and php.net fetch
@@ -260,10 +263,13 @@ def frankenphp_version() -> str:
     raise SystemExit("error: no stable FrankenPHP release older than a day")
 
 
-def frankenphp_fingerprint(frankenphp: str, line: str, platform: str, upstream: Upstream) -> tuple[str, str]:
+def frankenphp_fingerprint(
+    frankenphp: str, variant: str, line: str, platform: str, upstream: Upstream
+) -> tuple[str, str]:
     version = upstream.version(line)
     inputs = {
         "kind": "frankenphp",
+        "variant": variant,
         "frankenphp": frankenphp,
         "line": line,
         "platform": platform,
@@ -275,15 +281,18 @@ def frankenphp_fingerprint(frankenphp: str, line: str, platform: str, upstream: 
     return hashlib.sha256(blob).hexdigest(), version
 
 
-def published_frankenphp(manifest_url: str) -> dict[tuple[str, str], str]:
-    """(PHP version, platform) → the fingerprint of its published FrankenPHP."""
+def published_frankenphp(manifest_url: str) -> dict[tuple[str, str, str], str]:
+    """(variant, PHP version, platform) → the fingerprint of its published FrankenPHP."""
     try:
         manifest = json.loads(fetch(manifest_url))
     except Exception:  # noqa: BLE001 — published() already said so
         return {}
+    variants = {"standard": manifest.get("frankenphp") or {}, **(manifest.get("frankenphp_variants") or {})}
     return {
-        (version, platform): (entry or {}).get("inputs", "")
-        for version, platforms in (manifest.get("frankenphp") or {}).items()
+        (variant, version, platform): (entry or {}).get("inputs", "") if isinstance(entry, dict) else ""
+        for variant, builds in variants.items()
+        for version, platforms in (builds or {}).items()
+        if isinstance(platforms, dict)
         for platform, entry in platforms.items()
     }
 
@@ -344,30 +353,35 @@ def main() -> int:
                 "version": version,
                 "inputs": inputs,
                 "frankenphp": "",
+                "variant": "",
             })
 
     franken_lines = listed(os.environ.get("FRANKENPHP_LINES", FRANKENPHP_LINES))
     franken_platforms = listed(os.environ.get("FRANKENPHP_PLATFORMS", FRANKENPHP_PLATFORMS))
+    franken_variants = listed(os.environ.get("FRANKENPHP_VARIANTS", FRANKENPHP_VARIANTS)) or ["standard"]
     if franken_lines and franken_platforms:
         frankenphp = os.environ.get("FRANKENPHP_VERSION", "").removeprefix("v") or frankenphp_version()
         current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"])
-        for platform in franken_platforms:
-            if platform not in RUNNERS or platform.startswith("windows-"):
-                raise SystemExit(f"FrankenPHP is not built for {platform}")
-            for line in franken_lines:
-                inputs, version = frankenphp_fingerprint(frankenphp, line, platform, upstream)
-                if not force and current_fp.get((version, platform)) == inputs:
-                    print(f"skip  frankenphp {frankenphp} {line} {platform}: unchanged", file=sys.stderr)
-                    continue
-                print(f"build frankenphp {frankenphp} {line} {platform}", file=sys.stderr)
-                include.append({
-                    "line": line,
-                    "platform": platform,
-                    "runner": RUNNERS[platform],
-                    "version": version,
-                    "inputs": inputs,
-                    "frankenphp": frankenphp,
-                })
+        for variant in franken_variants:
+            for platform in franken_platforms:
+                if platform not in RUNNERS or platform.startswith("windows-"):
+                    raise SystemExit(f"FrankenPHP is not built for {platform}")
+                for line in franken_lines:
+                    inputs, version = frankenphp_fingerprint(frankenphp, variant, line, platform, upstream)
+                    label = f"frankenphp {frankenphp}{'' if variant == 'standard' else ' ' + variant} {line} {platform}"
+                    if not force and current_fp.get((variant, version, platform)) == inputs:
+                        print(f"skip  {label}: unchanged", file=sys.stderr)
+                        continue
+                    print(f"build {label}", file=sys.stderr)
+                    include.append({
+                        "line": line,
+                        "platform": platform,
+                        "runner": RUNNERS[platform],
+                        "version": version,
+                        "inputs": inputs,
+                        "frankenphp": frankenphp,
+                        "variant": "" if variant == "standard" else variant,
+                    })
     print("matrix=" + json.dumps({"include": include}))
     print(f"count={len(include)}")
     return 0

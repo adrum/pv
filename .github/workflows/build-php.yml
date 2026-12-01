@@ -31,6 +31,9 @@ on:
       frankenphp_platforms:
         description: 'Platforms to build FrankenPHP for, comma-separated'
         default: 'darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64'
+      frankenphp_variants:
+        description: 'FrankenPHP variants: standard, mercure-redis (opencure), comma-separated'
+        default: 'standard'
       frankenphp_version:
         description: 'FrankenPHP version (empty for the newest release older than a day)'
         default: ''
@@ -64,6 +67,7 @@ jobs:
           FRANKENPHP_LINES: ${{ github.event_name == 'schedule' && '8.2,8.3,8.4,8.5,8.6' || inputs.frankenphp_lines }}
           FRANKENPHP_PLATFORMS: ${{ inputs.frankenphp_platforms || 'darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64' }}
           FRANKENPHP_VERSION: ${{ inputs.frankenphp_version }}
+          FRANKENPHP_VARIANTS: ${{ inputs.frankenphp_variants || 'standard' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force || false }}
           MANIFEST_URL: https://github.com/${{ github.repository }}/releases/download/${{ env.RUNTIMES_TAG }}/manifest.json
@@ -73,7 +77,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.count != '0'
     # Without a name GitHub lists every matrix value, fingerprint included.
-    name: build (${{ matrix.frankenphp && format('frankenphp {0}, ', matrix.frankenphp) || '' }}${{ matrix.line }}, ${{ matrix.platform }})
+    name: build (${{ matrix.frankenphp && format('frankenphp {0}{1}, ', matrix.frankenphp, matrix.variant && format(' {0}', matrix.variant) || '') || '' }}${{ matrix.line }}, ${{ matrix.platform }})
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -116,6 +120,7 @@ jobs:
           # Set for a FrankenPHP build, which packages a frankenphp binary
           # instead of the php/php-fpm runtime.
           PV_FRANKENPHP_VERSION: ${{ matrix.frankenphp }}
+          PV_FRANKENPHP_VARIANT: ${{ matrix.variant }}
         run: |
           # $PWD rather than github.workspace: on Windows that is a
           # backslashed path, which bash does not take.
@@ -156,7 +161,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: spc-logs-${{ matrix.frankenphp && 'frankenphp-' || '' }}${{ matrix.line }}-${{ matrix.platform }}
+          name: spc-logs-${{ matrix.frankenphp && 'frankenphp-' || '' }}${{ matrix.variant && format('{0}-', matrix.variant) || '' }}${{ matrix.line }}-${{ matrix.platform }}
           path: |
             .spc-cache/*/log/
             .spc-cache/*/buildroot/bin/php
@@ -165,7 +170,7 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.frankenphp && 'frankenphp' || 'php' }}-${{ matrix.line }}-${{ matrix.platform }}
+          name: ${{ matrix.frankenphp && 'frankenphp' || 'php' }}-${{ matrix.variant && format('{0}-', matrix.variant) || '' }}${{ matrix.line }}-${{ matrix.platform }}
           path: |
             dist/*.tar.gz
             dist/*.tar.gz.sha256
