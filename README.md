@@ -153,8 +153,9 @@ tokenizer uuid xml xmlreader xmlwriter xsl yaml zip zlib
 Plus **Xdebug**, shipped as a shared `lib/xdebug.so` because it cannot be
 linked statically. It is loaded with `xdebug.mode = off`; set `XDEBUG_MODE` for
 a single invocation, which Xdebug honors over any ini value. PHP 8.6 ships
-without it, and without apcu, igbinary, msgpack or redis, for now: none has a
-stable release that supports 8.6 yet.
+without it for now, as it has no stable release that supports 8.6 yet. For
+the same reason 8.6 builds apcu, igbinary and msgpack from pinned upstream
+commits and redis from its 6.4.0RC2 pre-release.
 
 **You can add extensions pv did not bake in.** These builds link their
 dependencies statically but still `dlopen` shared extensions — that is how
