@@ -1,0 +1,36 @@
+name: bisect-frankenphp
+
+# Temporary: finds which part of pv's PHP 8.6 build makes FrankenPHP crash
+# at startup on linux-x86_64. Builds only, publishes nothing. Remove once the
+# culprit is known.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 8.6 linux-x86_64 without ${{ matrix.strip || 'nothing (control)' }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        strip: ['', apcu, igbinary, msgpack, redis, imagick, 'apcu,igbinary,msgpack,redis,imagick']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: .pv-downloads
+          key: downloads-linux-x86_64-${{ hashFiles('build/spc-patches.sh') }}-none
+          restore-keys: |
+            downloads-linux-x86_64-${{ hashFiles('build/spc-patches.sh') }}-
+      - name: Build FrankenPHP 1.14.0 with PHP 8.6.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PV_PHP_VERSION: 8.6.0
+          PV_FRANKENPHP_VERSION: 1.14.0
+          PV_STRIP_EXTENSIONS: ${{ matrix.strip }}
+        run: PV_DOWNLOAD_CACHE="$PWD/.pv-downloads" ./build/build-php.sh 8.6 linux-x86_64
