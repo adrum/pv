@@ -35,6 +35,20 @@ pub struct ArtifactRecord {
     /// The manifest's `build` for the artifact, when it carried one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+    /// The FrankenPHP installed into this version as `bin/frankenphp`, if any.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frankenphp: Option<FrankenphpRecord>,
+}
+
+/// What `pv install --frankenphp` recorded about the FrankenPHP it added.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrankenphpRecord {
+    pub version: String,
+    pub file: String,
+    pub sha256: String,
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
 }
 
 /// The token the build leaves in place of a prefix it cannot know.

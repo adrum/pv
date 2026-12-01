@@ -5,6 +5,7 @@ mod cache;
 mod config;
 mod doctor;
 mod exit;
+mod frankenphp;
 mod install;
 mod installs;
 mod lock;
@@ -82,6 +83,9 @@ enum Command {
         /// Reinstall even when the same artifact is already installed
         #[arg(long)]
         force: bool,
+        /// Also install FrankenPHP built for this exact PHP, as `frankenphp`
+        #[arg(long)]
+        frankenphp: bool,
     },
     /// Remove an installed PHP version
     Uninstall {
@@ -214,7 +218,11 @@ fn run() -> Result<ExitCode> {
     let cli = Cli::parse();
     let format = cli.format;
     match cli.command {
-        Command::Install { version, force } => cmd_install(&version, force),
+        Command::Install {
+            version,
+            force,
+            frankenphp,
+        } => cmd_install(&version, force, frankenphp),
         Command::Uninstall { version } => cmd_uninstall(&version),
         Command::List(args) => cmd_list(args.remote, args.all, format),
         Command::Pin { version } => cmd_pin(&version),
@@ -281,9 +289,9 @@ fn current_resolution() -> Result<Resolution> {
     })
 }
 
-fn cmd_install(version: &str, force: bool) -> Result<ExitCode> {
+fn cmd_install(version: &str, force: bool, frankenphp: bool) -> Result<ExitCode> {
     let selector: Selector = version.parse()?;
-    let outcome = install::install(&selector, force)?;
+    let outcome = install::install(&selector, force, frankenphp)?;
     warn_if_end_of_life(&outcome.version);
     if !outcome.native {
         eprintln!(
@@ -297,11 +305,25 @@ fn cmd_install(version: &str, force: bool) -> Result<ExitCode> {
         .as_deref()
         .map(|build| format!(" ({build})"))
         .unwrap_or_default();
+    let frankenphp_line = outcome.frankenphp.as_ref().map(|frankenphp| {
+        let verb = if frankenphp.changed {
+            "installed"
+        } else {
+            "already has"
+        };
+        format!(
+            "{verb} FrankenPHP {} for PHP {} — run it with `frankenphp` or `pv run frankenphp`",
+            frankenphp.version, outcome.version
+        )
+    });
     if !outcome.changed {
-        println!(
-            "PHP {}{build} is already installed — `pv install {} --force` reinstalls it",
-            outcome.version, outcome.version
-        );
+        match frankenphp_line {
+            Some(line) => println!("{line}"),
+            None => println!(
+                "PHP {}{build} is already installed — `pv install {} --force` reinstalls it",
+                outcome.version, outcome.version
+            ),
+        }
         return Ok(ExitCode::SUCCESS);
     }
 
@@ -311,6 +333,9 @@ fn cmd_install(version: &str, force: bool) -> Result<ExitCode> {
         println!("updated PHP {} to a new build{build}", outcome.version);
     } else {
         println!("installed PHP {}{build}", outcome.version);
+    }
+    if let Some(line) = frankenphp_line {
+        println!("{line}");
     }
     print_path_advice()?;
     Ok(ExitCode::SUCCESS)
@@ -405,6 +430,17 @@ fn build_of(version: &Version) -> Option<String> {
     installs::read_record(version).ok().flatten()?.build
 }
 
+/// The FrankenPHP installed into `version`, if any.
+fn frankenphp_of(version: &Version) -> Option<String> {
+    Some(
+        installs::read_record(version)
+            .ok()
+            .flatten()?
+            .frankenphp?
+            .version,
+    )
+}
+
 fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
     let installed = installs::installed()?;
 
@@ -414,6 +450,11 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
         let platform = &platforms[0];
         let manifest = manifest::Manifest::fetch(&config.manifest_url())?;
         let available = manifest.php_versions_any(&platforms);
+        let frankenphp_for = |version: &Version| {
+            manifest
+                .frankenphp_artifact(version, platform)
+                .map(|artifact| artifact.frankenphp.clone().unwrap_or_default())
+        };
         if available.is_empty() {
             format.emit(
                 serde_json::json!({ "platform": platform, "available": [] }),
@@ -449,6 +490,7 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
                 "available": available.iter().rev().map(|version| serde_json::json!({
                     "version": version.to_string(),
                     "installed": installed.contains(version),
+                    "frankenphp": frankenphp_for(version),
                 })).collect::<Vec<_>>(),
             }),
             || {
@@ -458,7 +500,10 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
                     } else {
                         ""
                     };
-                    println!("{version}{marker}");
+                    let frankenphp = frankenphp_for(version)
+                        .map(|frankenphp| format!("  [frankenphp {frankenphp}]"))
+                        .unwrap_or_default();
+                    println!("{version}{marker}{frankenphp}");
                 }
                 if hidden > 0 {
                     println!(
@@ -493,6 +538,7 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
                 "active": is_active(version),
                 "path": installs::bin_dir(version).ok().map(|p| p.display().to_string()),
                 "build": build_of(version),
+                "frankenphp": frankenphp_of(version),
             })).collect::<Vec<_>>(),
             "active": active.as_ref().map(|resolution| serde_json::json!({
                 "version": resolution.version.to_string(),
@@ -502,9 +548,12 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
         }),
         || {
             for version in installed.iter().rev() {
-                let build = build_of(version)
+                let mut build = build_of(version)
                     .map(|build| format!("  [{build}]"))
                     .unwrap_or_default();
+                if let Some(frankenphp) = frankenphp_of(version) {
+                    build.push_str(&format!("  [+ frankenphp {frankenphp}]"));
+                }
                 if is_active(version) {
                     let source = active.as_ref().expect("active is some").source.to_string();
                     println!("* {version}  ({source}){build}");

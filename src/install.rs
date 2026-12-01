@@ -9,7 +9,7 @@ use crate::manifest::Manifest;
 use crate::net;
 use crate::paths;
 use crate::version::{Selector, Version};
-use crate::{archive, lock, platform, shims};
+use crate::{archive, frankenphp, lock, platform, shims};
 
 pub struct Outcome {
     pub version: Version,
@@ -24,9 +24,13 @@ pub struct Outcome {
     /// machine's own rather than one it runs under emulation.
     pub platform: String,
     pub native: bool,
+    /// The FrankenPHP installed into the version, when one was asked for or
+    /// carried over from the build this replaced.
+    pub frankenphp: Option<frankenphp::Outcome>,
 }
 
-pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
+/// Install a PHP, and with `with_frankenphp` the FrankenPHP built for it.
+pub fn install(selector: &Selector, force: bool, with_frankenphp: bool) -> Result<Outcome> {
     let config = Config::load()?;
     let platforms = platform::candidates()?;
     let manifest = Manifest::fetch(&config.manifest_url())?;
@@ -47,6 +51,11 @@ pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
     let platform = platform.to_string();
     let native = platform == platforms[0];
     let expected = artifact.verified_sha256()?;
+    // Refuse before downloading anything when the FrankenPHP asked for does
+    // not exist, rather than installing the PHP and then failing.
+    if with_frankenphp && manifest.frankenphp_artifact(&version, &platform).is_none() {
+        return Err(frankenphp::not_published(&manifest, &version, &platform));
+    }
 
     // Everything below writes to paths derived from the version — the cache
     // entry, the staging tree, the version directory itself — so one holder
@@ -57,11 +66,23 @@ pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
         &format!("installing PHP {version}"),
     )?;
 
+    // A FrankenPHP already in the version is kept across a new build of it:
+    // the swap below replaces the whole tree, binary included.
+    let had_frankenphp =
+        installs::read_record(&version)?.is_some_and(|record| record.frankenphp.is_some());
+
     if !force
         && installs::is_installed(&version)?
         && let Some(record) = installs::read_record(&version)?
         && record.sha256 == expected
     {
+        let frankenphp = if with_frankenphp {
+            let outcome = frankenphp::install(&manifest, &version, &platform, force)?;
+            shims::sync()?;
+            Some(outcome)
+        } else {
+            None
+        };
         return Ok(Outcome {
             version,
             changed: false,
@@ -69,6 +90,7 @@ pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
             build: artifact.build.clone(),
             platform,
             native,
+            frankenphp,
         });
     }
 
@@ -148,8 +170,27 @@ pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
             // about what is installed rather than about the tarball it came in.
             files: installs::hash_tree(&version)?,
             build: artifact.build.clone(),
+            frankenphp: None,
         },
     )?;
+
+    let frankenphp = if with_frankenphp {
+        Some(frankenphp::install(&manifest, &version, &platform, force)?)
+    } else if had_frankenphp {
+        // Carried over rather than asked for: losing it is worth a warning,
+        // not a failed install of the PHP itself.
+        match frankenphp::install(&manifest, &version, &platform, force) {
+            Ok(outcome) => Some(outcome),
+            Err(error) => {
+                eprintln!(
+                    "warning: kept PHP {version} but could not reinstall its FrankenPHP: {error:#}"
+                );
+                None
+            }
+        }
+    } else {
+        None
+    };
 
     shims::sync()?;
 
@@ -160,5 +201,6 @@ pub fn install(selector: &Selector, force: bool) -> Result<Outcome> {
         build: artifact.build.clone(),
         platform,
         native,
+        frankenphp,
     })
 }

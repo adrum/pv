@@ -31,6 +31,7 @@ pub const SHIMMED: &[&str] = &[
     "php-fpm",
     "php-cgi",
     "phpdbg",
+    "frankenphp",
 ];
 
 /// The files that make up a command's shim, each with its body.

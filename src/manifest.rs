@@ -14,7 +14,10 @@
 //!       }
 //!     }
 //!   },
-//!   "pv": { "0.1.0": { "darwin-arm64": { … } } }
+//!   "pv": { "0.1.0": { "darwin-arm64": { … } } },
+//!   "frankenphp": {
+//!     "8.4.28": { "darwin-arm64": { …, "frankenphp": "1.14.0" } }
+//!   }
 //! }
 //! ```
 //!
@@ -49,6 +52,9 @@ pub struct Artifact {
     /// apart. Absent from entries published before builds were recorded.
     #[serde(default)]
     pub build: Option<String>,
+    /// For a FrankenPHP build, the FrankenPHP version it is.
+    #[serde(default)]
+    pub frankenphp: Option<String>,
 }
 
 impl Artifact {
@@ -87,6 +93,9 @@ pub struct Manifest {
     pub php: BTreeMap<String, BTreeMap<String, Artifact>>,
     /// pv's own releases, for `pv self update`.
     pub pv: BTreeMap<String, BTreeMap<String, Artifact>>,
+    /// PHP version → platform → the FrankenPHP built against that exact PHP,
+    /// which installs into the version as `bin/frankenphp`.
+    pub frankenphp: BTreeMap<String, BTreeMap<String, Artifact>>,
 }
 
 /// Manifest schema this build understands.
@@ -172,6 +181,23 @@ impl Manifest {
             .map(|artifact| (preferred, artifact))
     }
 
+    /// The FrankenPHP built against exactly this PHP, for a platform.
+    pub fn frankenphp_artifact(&self, version: &Version, platform: &str) -> Option<&Artifact> {
+        self.frankenphp.get(&version.to_string())?.get(platform)
+    }
+
+    /// PHP versions with a FrankenPHP build for a platform, oldest first.
+    pub fn frankenphp_versions(&self, platform: &str) -> Vec<Version> {
+        let mut versions: Vec<Version> = self
+            .frankenphp
+            .iter()
+            .filter(|(_, builds)| builds.contains_key(platform))
+            .filter_map(|(version, _)| version.parse().ok())
+            .collect();
+        versions.sort();
+        versions
+    }
+
     /// Newest pv release for a platform, if any.
     pub fn newest_pv(&self, platform: &str) -> Option<(Version, &Artifact)> {
         self.pv
@@ -235,6 +261,7 @@ mod tests {
             url: "https://example.test/x".into(),
             sha256: sha.into(),
             size: None,
+            frankenphp: None,
         };
         assert!(artifact("").verified_sha256().is_err());
         assert!(artifact("   ").verified_sha256().is_err());
@@ -247,6 +274,30 @@ mod tests {
     fn an_entry_without_a_hash_field_does_not_parse() {
         let body = r#"{"php":{"8.4.3":{"darwin-arm64":{"file":"x","url":"y"}}}}"#;
         assert!(Manifest::parse(body).is_err());
+    }
+
+    #[test]
+    fn finds_the_frankenphp_built_for_an_exact_php() {
+        let body = r#"{
+          "frankenphp": {
+            "8.4.28": {"darwin-arm64": {"file": "a", "url": "u", "sha256": "s", "frankenphp": "1.14.0"}},
+            "8.5.13": {"linux-x86_64": {"file": "b", "url": "u", "sha256": "s", "frankenphp": "1.14.0"}}
+          }
+        }"#;
+        let manifest = Manifest::parse(body).unwrap();
+        let found = manifest
+            .frankenphp_artifact(&Version::new(8, 4, 28), "darwin-arm64")
+            .unwrap();
+        assert_eq!(found.frankenphp.as_deref(), Some("1.14.0"));
+        assert!(
+            manifest
+                .frankenphp_artifact(&Version::new(8, 4, 27), "darwin-arm64")
+                .is_none()
+        );
+        assert_eq!(
+            manifest.frankenphp_versions("darwin-arm64"),
+            vec![Version::new(8, 4, 28)]
+        );
     }
 
     #[test]

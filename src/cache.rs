@@ -32,6 +32,7 @@ pub fn entries() -> Result<Vec<Entry>> {
     for version in installs::installed()? {
         if let Some(record) = installs::read_record(&version)? {
             referenced.push(record.file);
+            referenced.extend(record.frankenphp.map(|frankenphp| frankenphp.file));
         }
     }
 
