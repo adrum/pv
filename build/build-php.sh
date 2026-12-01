@@ -434,6 +434,13 @@ esac
 SAPI_FLAGS=(--build-cli --build-fpm)
 if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     SAPI_FLAGS=(--build-cli --enable-zts --build-frankenphp)
+    # spc already turns the JIT off for ZTS on x86_64 musl below PHP 8.5,
+    # where it crashes. 8.6 crashes the same way (a segfault as soon as
+    # `frankenphp php-cli` starts, on x86_64 only, while 8.5 runs), so it
+    # gets the same treatment until a release fixes it.
+    if [[ "${PLATFORM}" == "linux-x86_64" && "${PHP_LINE}" == "8.6" ]]; then
+        SAPI_FLAGS+=(--disable-opcache-jit)
+    fi
     echo ">>> installing Go and xcaddy for FrankenPHP"
     spc install-pkg go-xcaddy
 fi
