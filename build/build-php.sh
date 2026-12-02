@@ -134,7 +134,17 @@ SSH2_URL=""
 # every line (CUSTOMIZABLE_SOURCES), or the shared download cache would hand
 # one line's override to the next.
 CUSTOM_SOURCES=()
-CUSTOMIZABLE_SOURCES="apcu,igbinary,msgpack,redis"
+CUSTOMIZABLE_SOURCES="apcu,igbinary,msgpack,redis,libaom"
+
+# Sources spc takes from a git branch, pinned to a release instead, as
+# "<spc source>:<tag>:<repo>". spc builds libaom from aom's main branch, so
+# a bad commit there breaks every build that fetches it (as one did on
+# 2026-12-02), and a build is not reproducible. Every line re-fetches these
+# too (they are in CUSTOMIZABLE_SOURCES), or a cached checkout of main would
+# be used instead.
+GIT_SOURCES=(
+    "libaom:v3.15.3:https://aomedia.googlesource.com/aom"
+)
 
 strip_ext() {
     EXTENSIONS="$(echo "${EXTENSIONS}" | tr ',' '\n' | grep -v "^$1$" | paste -sd, -)"
@@ -388,6 +398,7 @@ until spc download ${FRANKENPHP_URL:+frankenphp} \
     ${SSH2_URL:+--custom-url="ext-ssh2:${SSH2_URL}"} \
     ${FRANKENPHP_URL:+--custom-url="frankenphp:${FRANKENPHP_URL}"} \
     ${CUSTOM_SOURCES[@]+"${CUSTOM_SOURCES[@]/#/--custom-url=}"} \
+    "${GIT_SOURCES[@]/#/--custom-git=}" \
     --ignore-cache-sources="php-src,xdebug,ext-ssh2,${CUSTOMIZABLE_SOURCES}${FRANKENPHP_URL:+,frankenphp}"
 do
     attempts=$((attempts + 1))
