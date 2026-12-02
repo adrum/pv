@@ -2,7 +2,8 @@ name: bisect-frankenphp
 
 # Temporary: finds which part of pv's PHP 8.6 build makes FrankenPHP crash
 # at startup on linux-x86_64. Builds only, publishes nothing. Remove once the
-# culprit is known.
+# culprit is known. Round 1 cleared the extensions; round 2 tests pv's 8.6
+# configure line (--enable-pic) and its phpmicro patch choice.
 
 on:
   workflow_dispatch:
@@ -12,13 +13,25 @@ permissions:
 
 jobs:
   build:
-    name: 8.6 linux-x86_64 without ${{ matrix.strip || 'nothing (control)' }}
+    name: 8.6 linux-x86_64, ${{ matrix.label }}
     runs-on: ubuntu-22.04
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        strip: ['', apcu, igbinary, msgpack, redis, imagick, 'apcu,igbinary,msgpack,redis,imagick']
+        include:
+          - label: configure without a PIC flag
+            configure: './configure --prefix= --with-valgrind=no --disable-shared --enable-static --disable-all --disable-phpdbg'
+            micro: keep
+          - label: configure with --disable-pic
+            configure: './configure --prefix= --with-valgrind=no --disable-shared --enable-static --disable-all --disable-phpdbg --disable-pic'
+            micro: keep
+          - label: no phpmicro patches
+            configure: keep
+            micro: ''
+          - label: no PIC flag and no phpmicro patches
+            configure: './configure --prefix= --with-valgrind=no --disable-shared --enable-static --disable-all --disable-phpdbg'
+            micro: ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
@@ -32,5 +45,9 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PV_PHP_VERSION: 8.6.0
           PV_FRANKENPHP_VERSION: 1.14.0
-          PV_STRIP_EXTENSIONS: ${{ matrix.strip }}
-        run: PV_DOWNLOAD_CACHE="$PWD/.pv-downloads" ./build/build-php.sh 8.6 linux-x86_64
+          CONFIGURE: ${{ matrix.configure }}
+          MICRO: ${{ matrix.micro }}
+        run: |
+          if [[ "${CONFIGURE}" != keep ]]; then export PV_PHP_CONFIGURE="${CONFIGURE}"; fi
+          if [[ "${MICRO}" != keep ]]; then export PV_MICRO_PATCHES="${MICRO}"; fi
+          PV_DOWNLOAD_CACHE="$PWD/.pv-downloads" ./build/build-php.sh 8.6 linux-x86_64
