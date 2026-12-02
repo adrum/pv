@@ -247,7 +247,7 @@ fi
 
 # PV_STRIP_EXTENSIONS=a,b drops extensions from this build: for narrowing
 # down a build that compiles but misbehaves, one extension at a time.
-for ext in ${PV_STRIP_EXTENSIONS//,/ }; do
+for ext in ${PV_STRIP_EXTENSIONS:+${PV_STRIP_EXTENSIONS//,/ }}; do
     strip_ext "${ext}"
 done
 
