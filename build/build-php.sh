@@ -235,6 +235,16 @@ case "${PHP_LINE}" in
         ;;
 esac
 
+# PV_PHP_CONFIGURE and PV_MICRO_PATCHES, when set (even to nothing), replace
+# spc's configure line and phpmicro patch list for this build, whatever the
+# line-specific choices above. For testing a build workaround in isolation.
+if [[ -n "${PV_PHP_CONFIGURE+set}" ]]; then
+    export SPC_CMD_PREFIX_PHP_CONFIGURE="${PV_PHP_CONFIGURE}"
+fi
+if [[ -n "${PV_MICRO_PATCHES+set}" ]]; then
+    export SPC_MICRO_PATCHES="${PV_MICRO_PATCHES}"
+fi
+
 # PV_STRIP_EXTENSIONS=a,b drops extensions from this build: for narrowing
 # down a build that compiles but misbehaves, one extension at a time.
 for ext in ${PV_STRIP_EXTENSIONS//,/ }; do
