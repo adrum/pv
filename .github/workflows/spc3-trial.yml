@@ -39,6 +39,13 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: env.SKIP != '1'
+      - name: Hide Homebrew's OpenSSL headers
+        # Intel macOS runners keep Homebrew in /usr/local, whose include
+        # directory compilers search by default, so its OpenSSL 3 headers
+        # shadow the OpenSSL a build makes: curl compiled against them and
+        # failed to link. Unlinking removes only the symlinks.
+        if: env.SKIP != '1' && matrix.platform == 'darwin-x86_64'
+        run: brew unlink openssl@3 || true
       - name: Build with StaticPHP v3
         if: env.SKIP != '1'
         env:

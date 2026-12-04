@@ -109,6 +109,15 @@ jobs:
           restore-keys: |
             downloads-${{ env.DOWNLOADS_SCOPE }}-${{ hashFiles('build/spc-patches.sh') }}-
 
+      - name: Hide Homebrew's OpenSSL headers
+        # Intel macOS runners keep Homebrew in /usr/local, whose include
+        # directory compilers search by default, so its OpenSSL 3 headers
+        # shadow the OpenSSL a build makes: with StaticPHP v3, curl compiled
+        # against them and failed to link. Unlinking removes only the
+        # symlinks.
+        if: matrix.platform == 'darwin-x86_64'
+        run: brew unlink openssl@3 || true
+
       - name: Build ${{ matrix.frankenphp && 'FrankenPHP with ' || '' }}PHP ${{ matrix.line }} for ${{ matrix.platform }}
         env:
           # spc resolves several sources through the GitHub API; without a
