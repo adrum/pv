@@ -51,13 +51,13 @@ const shared = extract(
 ).split(',');
 
 const lines = extract(
-  /description: 'PHP lines to build, comma-separated'\s*\n\s*default: '([^']+)'/,
+  /^ {6}lines:\s*\n(?: {8}\S[^\n]*\n)*? {8}default: '([^']+)'/m,
   workflow,
   'the default PHP lines in build-php.yml',
 ).split(',');
 
 const platforms = extract(
-  /description: 'Platforms to build, comma-separated'\s*\n\s*default: '([^']+)'/,
+  /^ {6}platforms:\s*\n(?: {8}\S[^\n]*\n)*? {8}default: '([^']+)'/m,
   workflow,
   'the default platforms in build-php.yml',
 ).split(',');
