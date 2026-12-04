@@ -1,0 +1,46 @@
+name: spc3-trial
+
+# Temporary: builds with StaticPHP v3 (PV_SPC=3) to compare with v2 before
+# pv moves to it. Builds only, publishes nothing. Remove once v3 is adopted.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: v3 ${{ matrix.frankenphp && 'frankenphp ' || '' }}${{ matrix.line }} ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { line: '8.6', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '1.14.0' }
+          - { line: '8.6', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '1.14.0' }
+          - { line: '8.4', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build with StaticPHP v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PV_SPC: '3'
+          PV_FRANKENPHP_VERSION: ${{ matrix.frankenphp }}
+        run: ./build/build-php.sh "${{ matrix.line }}" "${{ matrix.platform }}"
+      - name: Show the glibc a runtime needs
+        if: success() && !matrix.frankenphp
+        run: |
+          objdump -T .build/*/php-*/bin/php | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+      - name: Keep logs and binaries
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: spc3-${{ matrix.frankenphp && 'frankenphp-' || '' }}${{ matrix.line }}-${{ matrix.platform }}
+          path: |
+            .spc-cache/*/log/
+            .spc-cache/*/craft.yml
+            .spc-cache/*/buildroot/bin/frankenphp
+          include-hidden-files: true
+          if-no-files-found: ignore
