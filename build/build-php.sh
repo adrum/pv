@@ -346,6 +346,12 @@ build_with_spc3() {
             target="${arch}-linux-musl"
         else
             target="${arch}-linux-gnu.2.17"
+            # Functions newer than the glibc a build targets have to be
+            # reported missing: PHP's configure falls back from a failed link
+            # test to "the header declares it", and the headers do. 8.6's
+            # epoll_pwait2 (glibc 2.35) then failed the final link; PHP falls
+            # back to epoll_wait without it.
+            export ac_cv_func_epoll_pwait2=no ac_cv_have_decl_epoll_pwait2=no
         fi
         export SPC_TARGET="${target}"
     fi
