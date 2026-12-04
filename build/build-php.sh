@@ -314,6 +314,83 @@ if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     export SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES="${FRANKENPHP_MODULES}"
 fi
 
+# --- StaticPHP v3 ---------------------------------------------------------
+# v3 names an extension's source ext-<name>; v2 used the bare name for PECL
+# extensions. Everything pv pins is passed through under the v3 name.
+spc3_source() {
+    case "$1" in
+        php-src|frankenphp|ext-*) echo "$1" ;;
+        *) echo "ext-$1" ;;
+    esac
+}
+
+# One `spc craft`: doctor, download and build, from the same inputs the v2
+# path passes as flags. The craft file is written fresh for every build.
+build_with_spc3() {
+    local sapi="cli,fpm" zts=false target="" urls=() ignore entry
+    # pv's 8.6 configure line and phpmicro patch choice work around v2 not
+    # knowing 8.6. v3 does, so they are left to it unless deliberately set.
+    [[ -n "${PV_PHP_CONFIGURE+set}" ]] || unset SPC_CMD_PREFIX_PHP_CONFIGURE
+    [[ -n "${PV_MICRO_PATCHES+set}" ]] || unset SPC_MICRO_PATCHES
+    if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+        sapi="cli,frankenphp"
+        zts=true
+    fi
+    # Linux: FrankenPHP links static musl, as on v2; the runtimes link glibc,
+    # which v3 targets at 2.17 so they run on any distribution from the last
+    # decade instead of only on ones as new as the build image.
+    if [[ "${PLATFORM}" == linux-* ]]; then
+        local arch="${PLATFORM#linux-}"
+        [[ "${arch}" == arm64 ]] && arch=aarch64
+        if [[ "${SPC_LIBC}" == musl ]]; then
+            target="${arch}-linux-musl"
+        else
+            target="${arch}-linux-gnu.2.17"
+        fi
+        export SPC_TARGET="${target}"
+    fi
+    # The exact release, never "newest in the line".
+    if [[ "${PHP_TARGET}" == *.*.* ]]; then
+        urls+=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz")
+    fi
+    [[ -n "${XDEBUG_URL}" ]] && urls+=("ext-xdebug:${XDEBUG_URL}")
+    [[ -n "${SSH2_URL}" ]] && urls+=("ext-ssh2:${SSH2_URL}")
+    [[ -n "${FRANKENPHP_URL}" ]] && urls+=("frankenphp:${FRANKENPHP_URL}")
+    for entry in ${CUSTOM_SOURCES[@]+"${CUSTOM_SOURCES[@]}"}; do
+        urls+=("$(spc3_source "${entry%%:*}"):${entry#*:}")
+    done
+    ignore="php-src,ext-xdebug,ext-ssh2${FRANKENPHP_URL:+,frankenphp}"
+    for entry in ${CUSTOMIZABLE_SOURCES//,/ }; do
+        [[ "${entry}" == libaom ]] && continue  # v3 takes libaom releases, not git
+        ignore+=",$(spc3_source "${entry}")"
+    done
+
+    {
+        echo "php-version: \"${PHP_LINE}\""
+        echo "extensions: \"${EXTENSIONS}\""
+        echo "shared-extensions: \"${SHARED_EXTENSIONS}\""
+        echo "packages: \"${EXTRA_LIBS}\""
+        echo "sapi: \"${sapi}\""
+        echo "clean-build: true"
+        echo "build-options:"
+        echo "  enable-zts: ${zts}"
+        echo "download-options:"
+        echo "  parallel: 4"
+        echo "  retry: 5"
+        echo "  ignore-cache: \"${ignore}\""
+        echo "  custom-url:"
+        for entry in ${urls[@]+"${urls[@]}"}; do
+            echo "    - \"${entry}\""
+        done
+        echo "craft-options:"
+        echo "  doctor: true"
+        echo "  download: true"
+    } > "${SPC_DIR}/craft.yml"
+    echo ">>> building PHP ${PHP_TARGET} with StaticPHP ${SPC_VERSION}${target:+ for ${target}}: ${EXTENSIONS}"
+    sed 's/^/    /' "${SPC_DIR}/craft.yml"
+    spc craft "${SPC_DIR}/craft.yml"
+}
+
 # --- spc ------------------------------------------------------------------
 # Pinned, by version and sha256. v2, because the v3 alphas ship broken
 # source-URL resolvers for libiconv and php-src, which fail late and look like
@@ -323,16 +400,37 @@ fi
 # `tools` release, and a new one is adopted by uploading it there and
 # changing these lines. That also makes the spc in a build part of what
 # build/plan.py fingerprints, so changing it rebuilds what it builds.
-SPC_VERSION="2.8.6"
-SPC_BASE="${PV_SPC_BASE:-https://github.com/adrum/pv/releases/download/tools}"
+#
+# PV_SPC=3 builds with StaticPHP v3 instead, which pv is moving to: it has
+# versioned stable releases, so it is pinned straight from its own download
+# host, and it builds Linux against an old glibc. Its path is the `spc craft`
+# branch below; everything before and after the build is shared.
+SPC_MAJOR="${PV_SPC:-2}"
 case "${PLATFORM}" in
-    darwin-arm64)  SPC_ASSET="macos-aarch64"; SPC_SHA256="9eba2e6e0d1aebabd6ff8efc6711dd0bad335ba41e29ce36e06ea5a6c5d57731" ;;
-    darwin-x86_64) SPC_ASSET="macos-x86_64";  SPC_SHA256="07ff81f18cbb34f24ca2ba95f5c0554d407b9fd782dd9081b25b1250160ab0f5" ;;
-    linux-arm64)   SPC_ASSET="linux-aarch64"; SPC_SHA256="26f483093b97da2925e4e993036c59509eab28656346b505d2d0a11271faae99" ;;
-    linux-x86_64)  SPC_ASSET="linux-x86_64";  SPC_SHA256="c138f3e4a68479597e11ca14d5209346c54758ccd09005e7a6a6f1e63b7f9f71" ;;
+    darwin-arm64)  SPC_ASSET="macos-aarch64" ;;
+    darwin-x86_64) SPC_ASSET="macos-x86_64" ;;
+    linux-arm64)   SPC_ASSET="linux-aarch64" ;;
+    linux-x86_64)  SPC_ASSET="linux-x86_64" ;;
     *) echo "error: unsupported platform ${PLATFORM}" >&2; exit 1 ;;
 esac
-SPC_URL="${SPC_BASE}/spc-${SPC_VERSION}-${SPC_ASSET}"
+case "${SPC_MAJOR}:${SPC_ASSET}" in
+    2:macos-aarch64) SPC_SHA256="9eba2e6e0d1aebabd6ff8efc6711dd0bad335ba41e29ce36e06ea5a6c5d57731" ;;
+    2:macos-x86_64)  SPC_SHA256="07ff81f18cbb34f24ca2ba95f5c0554d407b9fd782dd9081b25b1250160ab0f5" ;;
+    2:linux-aarch64) SPC_SHA256="26f483093b97da2925e4e993036c59509eab28656346b505d2d0a11271faae99" ;;
+    2:linux-x86_64)  SPC_SHA256="c138f3e4a68479597e11ca14d5209346c54758ccd09005e7a6a6f1e63b7f9f71" ;;
+    3:macos-aarch64) SPC_SHA256="d39b42d317578b31e7de4ff3ec42df4394d3da4d3ee1f2b89988010237d0229e" ;;
+    3:macos-x86_64)  SPC_SHA256="50a4d1dc834cfefd6dfbd9b26feed6bb02beff8760a0788366f93b7cfdf5eb97" ;;
+    3:linux-aarch64) SPC_SHA256="7ba824bba20dd8baf9646a14c9bca7369cfa1a624e6f0aba010dff24820517d9" ;;
+    3:linux-x86_64)  SPC_SHA256="9ca644f4a8e739c63a6f1ccdd135dd3600168315911fec23df84065937f04041" ;;
+    *) echo "error: PV_SPC must be 2 or 3, not ${SPC_MAJOR}" >&2; exit 2 ;;
+esac
+if [[ "${SPC_MAJOR}" == 3 ]]; then
+    SPC_VERSION="3.0.0"
+    SPC_URL="${PV_SPC_BASE:-https://dl.static-php.dev/v3/spc-bin}/${SPC_VERSION}/spc-${SPC_ASSET}"
+else
+    SPC_VERSION="2.8.6"
+    SPC_URL="${PV_SPC_BASE:-https://github.com/adrum/pv/releases/download/tools}/spc-${SPC_VERSION}-${SPC_ASSET}"
+fi
 
 _maybe_sudo() { if [[ "$(id -u)" -eq 0 ]]; then "$@"; else sudo "$@"; fi; }
 install_spc() {
@@ -350,7 +448,7 @@ install_spc() {
     rm -f "${tmp}"
 }
 if [[ "$(shasum -a 256 "$(command -v spc 2>/dev/null || echo /nonexistent)" 2>/dev/null | awk '{print $1}')" != "${SPC_SHA256}" ]]; then
-    echo ">>> installing spc ${SPC_VERSION}"
+    echo ">>> installing spc ${SPC_VERSION} (v${SPC_MAJOR})"
     install_spc
 fi
 
@@ -389,6 +487,8 @@ echo ">>> resolving sources for PHP ${PHP_TARGET}"
 # as satisfying the request, so a download cache filled by another line would
 # silently build that line's php-src, or its pinned Xdebug or ssh2, into this
 # one.
+# v3 downloads during `spc craft`, from the craft.yml written below.
+if [[ "${SPC_MAJOR}" == 2 ]]; then
 attempts=0
 until spc download ${FRANKENPHP_URL:+frankenphp} \
     --with-php="${PHP_TARGET}" \
@@ -423,6 +523,7 @@ if [[ "${PLATFORM}" == linux-* && "$(id -u)" -ne 0 ]]; then
 else
     spc doctor --auto-fix
 fi
+fi
 
 # End-of-life lines carry security backports, fetched fresh and checked against
 # the reviewed list before anything is built from them. The post-extract hook
@@ -451,13 +552,18 @@ rm -rf "${SPC_DIR}/source/php-src"
 # sed and grep with nothing arch-specific in them, so the hook runs everywhere.
 # shellcheck disable=SC1091
 source "${SCRIPT_DIR}/spc-patches.sh"
-case "${PLATFORM}" in
-    darwin-*) apply_all_spc_patches ;;
-    *)        arm_legacy_php_buildconf_hook ;;
+# v3 fetches its own libraries and needs none of the darwin repackaging; the
+# php-src hook goes through SPC_CMD_PREFIX_PHP_BUILDCONF, which v3 still runs.
+case "${SPC_MAJOR}:${PLATFORM}" in
+    2:darwin-*) apply_all_spc_patches ;;
+    *)          arm_legacy_php_buildconf_hook ;;
 esac
 
 # The CLI is built either way: a FrankenPHP build verifies its extensions
 # through it.
+if [[ "${SPC_MAJOR}" == 3 ]]; then
+    build_with_spc3
+else
 SAPI_FLAGS=(--build-cli --build-fpm)
 if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     SAPI_FLAGS=(--build-cli --enable-zts --build-frankenphp)
@@ -469,6 +575,7 @@ echo ">>> building PHP ${PHP_TARGET} with: ${EXTENSIONS}"
 spc build "${EXTENSIONS}" "${SAPI_FLAGS[@]}" --rebuild \
     ${EXTRA_LIBS:+--with-libs="${EXTRA_LIBS}"} \
     ${SHARED_EXTENSIONS:+--build-shared="${SHARED_EXTENSIONS}"}
+fi
 
 # Keep the shared download cache the same whichever line ran last: php-src and
 # Xdebug are per line, and fetched afresh every build anyway.
