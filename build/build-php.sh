@@ -405,7 +405,16 @@ build_with_spc3() {
 # versioned stable releases, so it is pinned straight from its own download
 # host, and it builds Linux against an old glibc. Its path is the `spc craft`
 # branch below; everything before and after the build is shared.
-SPC_MAJOR="${PV_SPC:-2}"
+#
+# FrankenPHP builds use v3 already: v2's FrankenPHP for PHP 8.6 segfaults at
+# startup on linux-x86_64 (in musl's sigaddset, from Go's cgo signal setup,
+# on a thread with no TLS), and v3's does not. The runtimes follow once v3
+# has been tried across every line and platform.
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    SPC_MAJOR="${PV_SPC:-3}"
+else
+    SPC_MAJOR="${PV_SPC:-2}"
+fi
 case "${PLATFORM}" in
     darwin-arm64)  SPC_ASSET="macos-aarch64" ;;
     darwin-x86_64) SPC_ASSET="macos-x86_64" ;;
