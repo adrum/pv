@@ -5,6 +5,10 @@ name: spc3-trial
 
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Build only these, as <line>-<platform>, comma-separated (empty for all)'
+        default: ''
 
 permissions:
   contents: read
@@ -26,15 +30,24 @@ jobs:
           - { line: '8.6', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
           - { line: '8.6', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
     steps:
+      - name: Skip unless selected
+        env:
+          ONLY: ${{ inputs.only }}
+        run: |
+          if [[ -n "${ONLY}" && ",${ONLY}," != *",${{ matrix.line }}-${{ matrix.platform }},"* ]]; then
+            echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
       - uses: actions/checkout@v4
+        if: env.SKIP != '1'
       - name: Build with StaticPHP v3
+        if: env.SKIP != '1'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PV_SPC: '3'
           PV_FRANKENPHP_VERSION: ${{ matrix.frankenphp }}
         run: ./build/build-php.sh "${{ matrix.line }}" "${{ matrix.platform }}"
       - name: Show the glibc a runtime needs
-        if: success() && !matrix.frankenphp
+        if: success() && !matrix.frankenphp && env.SKIP != '1'
         run: |
           if command -v objdump >/dev/null && [[ "${{ matrix.platform }}" == linux-* ]]; then
             objdump -T .build/*/php-*/bin/php | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
