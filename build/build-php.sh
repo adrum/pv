@@ -472,8 +472,17 @@ fi
 # the same for every line, and so are the pre-built archives the darwin layer
 # rebuilds from source, so one wave's downloads serve the next. What differs
 # per line, php-src and Xdebug, is always fetched afresh and pruned after.
+#
+# v3 builds keep their own downloads: v3 records absolute extraction paths in
+# its download metadata, so a cache shared between builds sent one build's
+# tools into another's directory (8.3's zig into 8.6's pkgroot, leaving 8.3
+# without a compiler).
 mkdir -p "${SPC_DIR}"
-if [[ -n "${PV_DOWNLOAD_CACHE:-}" ]]; then
+if [[ -n "${PV_DOWNLOAD_CACHE:-}" && "${SPC_MAJOR}" == 3 ]]; then
+    echo ">>> StaticPHP v3 downloads into its own build directory, not the shared cache"
+    rm -rf "${SPC_DIR}/downloads"
+    mkdir -p "${SPC_DIR}/downloads"
+elif [[ -n "${PV_DOWNLOAD_CACHE:-}" ]]; then
     mkdir -p "${PV_DOWNLOAD_CACHE}"
     rm -rf "${SPC_DIR}/downloads"
     ln -s "${PV_DOWNLOAD_CACHE}" "${SPC_DIR}/downloads"
