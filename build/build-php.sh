@@ -355,6 +355,13 @@ build_with_spc3() {
         fi
         export SPC_TARGET="${target}"
     fi
+    # macOS: v3 links with -dead_strip, which removes every function nothing
+    # in the binary calls, including the ones only extensions call, so
+    # lib/xdebug.so failed to load (php_combined_lcg not found).
+    # -export_dynamic keeps the binary's global symbols through it.
+    if [[ "${PLATFORM}" == darwin-* && -n "${SHARED_EXTENSIONS}" ]]; then
+        export SPC_DEFAULT_LDFLAGS="-Wl,-dead_strip -Wl,-export_dynamic"
+    fi
     # The exact release, never "newest in the line".
     if [[ "${PHP_TARGET}" == *.*.* ]]; then
         urls+=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz")
