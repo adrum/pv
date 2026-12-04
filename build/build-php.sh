@@ -423,7 +423,12 @@ build_with_spc3() {
 # startup on linux-x86_64 (in musl's sigaddset, from Go's cgo signal setup,
 # on a thread with no TLS), and v3's does not. The runtimes follow once v3
 # has been tried across every line and platform.
-if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+#
+# Except on Intel macOS, where v3's FrankenPHP link fails: the list of
+# symbols it exports, parsed from nm output, comes out with names missing
+# their first few characters ("andshake" for a handshake symbol), a
+# different set every build. v2 builds it there.
+if [[ -n "${FRANKENPHP_VERSION}" && "${PLATFORM}" != darwin-x86_64 ]]; then
     SPC_MAJOR="${PV_SPC:-3}"
 else
     SPC_MAJOR="${PV_SPC:-2}"
