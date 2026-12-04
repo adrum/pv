@@ -17,10 +17,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Runtimes only now: FrankenPHP builds use v3 by default.
         include:
-          - { line: '8.6', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '1.14.0' }
-          - { line: '8.6', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '1.14.0' }
-          - { line: '8.4', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.4', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
+          - { line: '8.4', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
+          - { line: '8.2', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
+          - { line: '8.5', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.6', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.6', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
     steps:
       - uses: actions/checkout@v4
       - name: Build with StaticPHP v3
@@ -32,7 +36,11 @@ jobs:
       - name: Show the glibc a runtime needs
         if: success() && !matrix.frankenphp
         run: |
-          objdump -T .build/*/php-*/bin/php | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+          if command -v objdump >/dev/null && [[ "${{ matrix.platform }}" == linux-* ]]; then
+            objdump -T .build/*/php-*/bin/php | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1
+          else
+            otool -L .build/*/php-*/bin/php
+          fi
       - name: Keep logs and binaries
         if: failure()
         uses: actions/upload-artifact@v4
