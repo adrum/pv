@@ -94,7 +94,7 @@ pv init powershell | Out-String | Invoke-Expression
 | `pv tool list\|uninstall` | show or remove installed tools |
 | `pv doctor` | check the installation |
 | `--format json` | machine-readable output for `resolve`, `which`, `list`, `doctor` |
-| `pv self update` | replace this binary with the newest build |
+| `pv self-update` | replace this binary with the newest build |
 
 ## How a version is chosen
 

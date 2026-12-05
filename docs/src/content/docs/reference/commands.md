@@ -57,7 +57,7 @@ is set, so the tool and anything it spawns agree on one PHP.
 | `pv cache status` | what the download cache holds |
 | `pv cache prune` | remove tarballs no installed version came from |
 | `pv cache clear` | remove every cached tarball |
-| `pv self update` | replace this binary with the newest published build |
+| `pv self-update` | replace this binary with the newest published build |
 
 ## Environment
 
