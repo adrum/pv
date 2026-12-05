@@ -21,14 +21,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Runtimes only now: FrankenPHP builds use v3 by default.
+        # 7.4 to 8.1, the lines still on v2: their backports and php-src
+        # patches go through the post-extract hook, which v3 also runs.
         include:
-          - { line: '8.4', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
-          - { line: '8.4', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
-          - { line: '8.2', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
-          - { line: '8.5', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
-          - { line: '8.6', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
-          - { line: '8.6', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
+          - { line: '7.4', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.0', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
+          - { line: '8.1', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '7.4', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
+          - { line: '8.0', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
+          - { line: '8.1', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
     steps:
       - name: Skip unless selected
         env:
