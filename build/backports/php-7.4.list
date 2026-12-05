@@ -1,6 +1,6 @@
 # Security backports for PHP 7.4 from Ondřej Surý's Debian packaging:
 # https://salsa.debian.org/php-team/php, branch debian/main/7.4.
-# Reviewed against 1:7.4.33-34 (commit 5ce7a47).
+# Reviewed against 1:7.4.33-38 (commit 793d4d1).
 #
 # One line per entry in debian/patches/series, in series order:
 #   apply <sha256> <patch>   applied to php-src; the hash must still match
@@ -171,35 +171,60 @@ apply 97ca77871a8e0444d9bacd7ac1730a6fec25e3dd448d89a81a785df3e24507b7 0161-Fix-
 apply a14b844297f46bdce3877dc50b1e3edc46717ff46bd535e42ba0622696a2224d 0162-ext-standard-Fix-1-char-relative-Location-redirects-.patch
 apply b5eb82c73d988e31e8b01013770e48b1c3eada8204279741ad540388136ac9c8 0163-Avoid-state-corruption-via-bailout.patch
 apply dd177ca8caf6db29520b4c4d097c16ebe7f8285527faa082f2f47952162f6053 0164-Fix-bug-GH-12705-Segmentation-fault-in-fpm_status_ex.patch
-apply ba94e059d24f96f381f6a192ee0d295a14b83baeffe87ec5fb49699a4600a014 0165-Use-after-free-for-due-to-incorrect-live-range-calcu.patch
-apply 125bc371788bd39e742692b735f1246579a806c62eebd942b9a3f52362b68143 0166-fix-new-tests-for-7.4-no-PHP-4-style-constructor-typ.patch
-apply 0a10351739eb2228668c7d822b9d8a10e6b2f9cccd1232439d7d1abcdb8a83e8 0167-NEWS-from-8.3.19.patch
-apply fc071d1cb25a6ff53f26e5bab4599b4226f5dd093e35cc43568432b3e5db1273 0168-fix-skipif-section.patch
-apply 2b87aa9d3a90b570679cbf5cbf4334d746d5e375a4991105c36925dc7aae1f9f 0169-Reject-mysqlnd-OK-messages-past-packet-body.patch
-apply 0c486fe758ce7a5e1e12a29db4b5433552062f835cfb25a1bd236c1385a8fd02 0170-Load-the-shared-phar-extension-by-path-in-opcache-CL.patch
-apply 3d3729aedf0102d958e0a3c79f6894d9652adc57d7f4ec554048b524123f0c47 0171-Skip-gd-tests-that-need-the-bundled-libgd.patch
-apply 98fbdc1400eb1f01a8374f6d50aa700280a75657c60c07af0227e90de02261ad 0172-Skip-enchant-bug13181-test-without-the-en-dictionary.patch
-apply fcfc3d68e1e48acacb89076a1b1978121f3775316ffa92d13d8714784467f6aa 0173-Accept-the-system-tzdata-version-in-timezone_version.patch
-apply d9230747f4b7abc8525cc9caa745130515939a5e6d368661cadd891224b5bade 0174-Backport-gd-test-expectations-from-PHP-8.6.patch
-apply 67704fb3a92fd856de1f3c73c105100e803538e657308a6a4365c5819e3d725f 0175-Compare-with-the-system-libgd-rotation-in-the-bug790.patch
-apply 97338418c1f870a4a5bc5eeca75bfeba5511c0a9eefe62e9ebd03632deb977d8 0176-Don-t-use-libimagequant-in-imagetruecolortopalette.patch
-apply e340b18812a3c95da17853f2c61eea255d547b840a44408b5c2464c523c9a55a 0177-Fix-GH-11662-Skip-multicast-test-when-unavailable.patch
-apply bfacff9beefef07e75a86136bbefc08a6fd52a4ea7bffe9cd3383640cf819b8e 0178-Accept-the-default-session.save_path-in-the-session-.patch
-apply 92fde69014c4d1c678766e2be62d9602f85f551e23a19b25e9f47808dc7aac12 0179-Pass-the-extension-options-to-the-test-subprocesses.patch
-apply 3f526b397dc87e4d8d4f445f97cc00e89b9ec2ee0245e89f8975f74d8a0ac584 0180-Accept-the-PCRE2-10.46-message-in-the-bug75457-test.patch
-apply e60211ae9ed585b7c58b5318dfa86f070cbc7232133d00eabe26e0584a009f4e 0181-Adjust-the-openssl-tests-to-OpenSSL-3.5.patch
-apply 6c9d30a3fa5b1a784fc5b1427b6ee90bccb4cc8ca4f9d91af8328ff1ae32327d 0182-Adjust-the-intl-tests-to-ICU-76.patch
-apply 8359def05ad6663c937754818097034d88692a3764b83b8ce7b61973b2054b9e 0183-Adjust-the-curl-tests-to-libcurl-8.14.patch
-apply 36711b59ea4857b6ea43395668aa7160d2da5071f016f138c6f0c8721a002e5c 0184-Replace-the-expired-certificates-in-the-tests.patch
-apply 042b1e0869b83251a4d1b739821e37a8d5e29bbb01030d3f5bc6504267c49ec1 0185-Skip-the-session-upload-progress-tests.patch
-apply 5d59fd61d89cf490a941628bda23c20d08c78bfa50f28082325a8b5dcae02fb4 0186-Accept-the-memory-limit-error-format-in-the-bug45392.patch
-apply b94efbd2dd2b9ea82db1103fc6ee9650dfa5f3205522c493d607899d85b6d68e 0187-Adjust-the-sqlite3-tests-to-SQLite-3.46.patch
-apply f526220cf51c9a3efc41d160f609ed5f79589aa0606745936f93eceb680bdef6 0188-Adjust-the-setlocale-tests-to-glibc-2.41.patch
-apply fd80d025bd59a8af3ed25826d2b9cc860f0acd3068c41bf2f2a4d272f943b040 0189-Adjust-the-bug33415-2-test-to-the-current-tzdata.patch
-apply 35484cf7e796e3891f028b675e0e3107b1857edcb7b81894a0e292a6a3ccff9e 0190-Read-only-the-used-pipes-in-the-bug69442-PTY-test.patch
-apply 4167d121b14d924271616b8413c9766ac81b10bc931390c4b0b566cd41302d6e 0191-Adjust-the-xmlrpc-tests-to-the-system-libxmlrpc-epi.patch
-apply 0fc531fd0530d3caeb873ab3d8fcf60094404daf1c4eb71ea90ddae9d01f03ba 0192-Skip-the-bug40576-test-with-the-system-libxmlrpc-epi.patch
-apply 1f57e4c8e139604e1ed9cfbf65c680dbc4d2b0c7888aa4e93a147f86e3c419ef 0193-Extract-public-key-portion-via-PEM-roundtrip.patch
-apply 4400b0e4113f797ac4631a66215e3cbc3d2c50d1dd65011c967154c064ef5c25 0194-Fix-openssl-memory-leaks.patch
-apply 4b7ca1ef5786f3a90c9aae70454fa502bafa3891000ba9b5a22e2c7c22f9fd18 0195-ext-imap-config.m4-Werror-implicit-function-declarat.patch
-skip  0196-Keep-enchant_dict_is_in_session-as-an-alias-of-encha.patch  # needs 0039's enchant_dict_is_added(), which is skipped
+apply fc071d1cb25a6ff53f26e5bab4599b4226f5dd093e35cc43568432b3e5db1273 0165-fix-skipif-section.patch
+apply 2b87aa9d3a90b570679cbf5cbf4334d746d5e375a4991105c36925dc7aae1f9f 0166-Reject-mysqlnd-OK-messages-past-packet-body.patch
+apply 0c486fe758ce7a5e1e12a29db4b5433552062f835cfb25a1bd236c1385a8fd02 0167-Load-the-shared-phar-extension-by-path-in-opcache-CL.patch
+apply 3d3729aedf0102d958e0a3c79f6894d9652adc57d7f4ec554048b524123f0c47 0168-Skip-gd-tests-that-need-the-bundled-libgd.patch
+apply 98fbdc1400eb1f01a8374f6d50aa700280a75657c60c07af0227e90de02261ad 0169-Skip-enchant-bug13181-test-without-the-en-dictionary.patch
+apply fcfc3d68e1e48acacb89076a1b1978121f3775316ffa92d13d8714784467f6aa 0170-Accept-the-system-tzdata-version-in-timezone_version.patch
+apply d9230747f4b7abc8525cc9caa745130515939a5e6d368661cadd891224b5bade 0171-Backport-gd-test-expectations-from-PHP-8.6.patch
+apply 67704fb3a92fd856de1f3c73c105100e803538e657308a6a4365c5819e3d725f 0172-Compare-with-the-system-libgd-rotation-in-the-bug790.patch
+apply 97338418c1f870a4a5bc5eeca75bfeba5511c0a9eefe62e9ebd03632deb977d8 0173-Don-t-use-libimagequant-in-imagetruecolortopalette.patch
+apply e340b18812a3c95da17853f2c61eea255d547b840a44408b5c2464c523c9a55a 0174-Fix-GH-11662-Skip-multicast-test-when-unavailable.patch
+apply bfacff9beefef07e75a86136bbefc08a6fd52a4ea7bffe9cd3383640cf819b8e 0175-Accept-the-default-session.save_path-in-the-session-.patch
+apply 92fde69014c4d1c678766e2be62d9602f85f551e23a19b25e9f47808dc7aac12 0176-Pass-the-extension-options-to-the-test-subprocesses.patch
+apply 3f526b397dc87e4d8d4f445f97cc00e89b9ec2ee0245e89f8975f74d8a0ac584 0177-Accept-the-PCRE2-10.46-message-in-the-bug75457-test.patch
+apply e60211ae9ed585b7c58b5318dfa86f070cbc7232133d00eabe26e0584a009f4e 0178-Adjust-the-openssl-tests-to-OpenSSL-3.5.patch
+apply 6c9d30a3fa5b1a784fc5b1427b6ee90bccb4cc8ca4f9d91af8328ff1ae32327d 0179-Adjust-the-intl-tests-to-ICU-76.patch
+apply 8359def05ad6663c937754818097034d88692a3764b83b8ce7b61973b2054b9e 0180-Adjust-the-curl-tests-to-libcurl-8.14.patch
+apply 36711b59ea4857b6ea43395668aa7160d2da5071f016f138c6f0c8721a002e5c 0181-Replace-the-expired-certificates-in-the-tests.patch
+apply 042b1e0869b83251a4d1b739821e37a8d5e29bbb01030d3f5bc6504267c49ec1 0182-Skip-the-session-upload-progress-tests.patch
+apply 5d59fd61d89cf490a941628bda23c20d08c78bfa50f28082325a8b5dcae02fb4 0183-Accept-the-memory-limit-error-format-in-the-bug45392.patch
+apply b94efbd2dd2b9ea82db1103fc6ee9650dfa5f3205522c493d607899d85b6d68e 0184-Adjust-the-sqlite3-tests-to-SQLite-3.46.patch
+apply f526220cf51c9a3efc41d160f609ed5f79589aa0606745936f93eceb680bdef6 0185-Adjust-the-setlocale-tests-to-glibc-2.41.patch
+apply fd80d025bd59a8af3ed25826d2b9cc860f0acd3068c41bf2f2a4d272f943b040 0186-Adjust-the-bug33415-2-test-to-the-current-tzdata.patch
+apply 35484cf7e796e3891f028b675e0e3107b1857edcb7b81894a0e292a6a3ccff9e 0187-Read-only-the-used-pipes-in-the-bug69442-PTY-test.patch
+apply 4167d121b14d924271616b8413c9766ac81b10bc931390c4b0b566cd41302d6e 0188-Adjust-the-xmlrpc-tests-to-the-system-libxmlrpc-epi.patch
+apply 0fc531fd0530d3caeb873ab3d8fcf60094404daf1c4eb71ea90ddae9d01f03ba 0189-Skip-the-bug40576-test-with-the-system-libxmlrpc-epi.patch
+apply 1f57e4c8e139604e1ed9cfbf65c680dbc4d2b0c7888aa4e93a147f86e3c419ef 0190-Extract-public-key-portion-via-PEM-roundtrip.patch
+apply 4400b0e4113f797ac4631a66215e3cbc3d2c50d1dd65011c967154c064ef5c25 0191-Fix-openssl-memory-leaks.patch
+apply 4b7ca1ef5786f3a90c9aae70454fa502bafa3891000ba9b5a22e2c7c22f9fd18 0192-ext-imap-config.m4-Werror-implicit-function-declarat.patch
+skip  0193-Keep-enchant_dict_is_in_session-as-an-alias-of-encha.patch  # needs 0039's enchant_dict_is_added(), which is skipped
+skip  0194-Add-support-for-more-text-payload-to-send-CVE-number.patch  # extends the deb.sury.org DNS telemetry, which is skipped
+apply 4e8cf35f9e29cd1114aa441c629e362cc83032b84ed9a8896777874eb0dcedcc 0195-Fix-bug-76109-Implement-fpm_scoreboard_copy.patch
+apply 73c848c9f5e46eccc2bbd7f70a9641d160b134cb1ef28870e0ef47b4b7dfa59c 0196-Fix-GH-16432-PHP-FPM-8.2-SIGSEGV-in-fpm_get_status.patch
+apply 6e2416b87e2767401c5dccf53ac81e60c4be182f31a7cd33be5c29015c53525e 0197-Fix-GH-18595-fpm_get_status-segfault.patch
+apply 7e0b571d7997f751c5bb715b340f5c2cc050acfaa78a8722682b265222a03cbe 0198-Fix-GH-19974-fpm_status_export_to_zval-segfault-for.patch
+apply 87ec530da331f7b7c66cb8f8c00fce105648ac242a205f22a43c2876074a10ae 0199-fpm-fix-potential-null-dereference-in-fpm_status_exp.patch
+apply 30156590c0254441668777897ea3d7e32f51c2fda99b4f4474dee7f110c7d234 0200-Fix-GHSA-q23r-hr55-xmpg-out-of-bounds-read-on-empty-.patch
+apply 970839a52abace61b8b27e2b58218615052b455b096652dfcf8a5aadb2d50fd0 0201-Fix-GHSA-68fq-fh7h-f8gr-refuse-keyless-phar-signatur.patch
+apply 0319f5a88ac3d12abeec99b9b63b1e27335ee65e25975e27f37c1302b8a67db2 0202-Fix-GHSA-5j3f-64r7-f564-PATH_INFO-underflow-in-CGI-i.patch
+apply bec167b4299bb8ba4104ab3812b1a8cfbe1292f80b6f207d8f47f02a4bf08abb 0203-Fix-GHSA-3mg3-cr28-46gc-FPM-XSS-within-status-endpoi.patch
+apply 4cf2cc22554cd8ca466d84f710dbfa8309cb5ec7f054aad896e4872aa12a858e 0204-Fix-GHSA-qc49-hpvq-g2w6-Drain-unread-request-bodies.patch
+apply e5ae5beec1049b611d9376a55105c7947b2b0f8664bcab377ead911c331a6248 0205-Fix-GHSA-4646-p932-gw34-keep-SOAP-DTD-alive-during-c.patch
+apply 718465ee1654a64f68f99af9701e86aed8345df0047c2667a354227a83f40356 0206-Fix-GHSA-gr4f-wgx5-jpfv-DATEG-tzcache-use-after-free.patch
+apply de26ac5522b6f0a3664af3c97911e52abb8d325db7c9d6ac6c62bde5962efac0 0207-Fix-GHSA-fm2m-fjf5-v3cp-RCE-via-corrupted-session-fi.patch
+apply 4db781edb3023fac6ddeca12c51f7869f89554adc84bd6f48902f24f0f2879a1 0208-Fix-GHSA-658j-r8rw-q6mx-session.upload_progress.enab.patch
+apply 7b659c320f580c69eefb248cedcd111b06511527490748f6c13fc596867160f4 0209-Fix-GHSA-f6gg-rchx-xw8j-mixed-case-HTTPS-and-FTPS.patch
+apply 7fba82d3362c8aa5392af48056daced084c07b37209f20de63f9813215389b95 0210-Fix-GHSA-mmf9-xm3v-hg2x-quadratic-folded-header-conc.patch
+apply 029b014bdd7437ebdf452dd2869d9d8cef312f7232b6937677962137aaa02326 0211-Fix-GHSA-jm4m-qfqx-967m-FPM-worker-stdio-pipe-fd-clo.patch
+apply e9dc7ba1ace3ec368d609aebee7fbc45bed3b473cc1dd27789e4446c1665accc 0212-fix-GHSA-gr4f-test-for-EOL-branches-request-startup-.patch
+apply 6366ffbe97fe22519fd8960fad132176cd7f5a16ce9000e4d3035b4ac9464ad0 0213-fix-GH-24046-test-wait-for-the-background-process-th.patch
+apply d905e146c91fb3b2e285d7e909daa6b0468d7a0c0b052a02f4c287fe1fe21a51 0214-fix-new-tests-for-8.0-use-SKIPIF-instead-of-EXTENSIO.patch
+apply cc5fada97b2f2260cacee501eb1f115a45234bc71eb761222e133c32274d8ee6 0215-fix-GHSA-3mg3-test-for-8.0-JSON-status-output-is-not.patch
+apply 00a3e112ec023ef4b0e6885218adcbb864c451c90c9d5713fb46905253920bee 0216-fix-GH-24046-test-for-8.0-no-Tester-expectNoLogPatte.patch
+apply 0a2a903c4dfb18cb660a4286b7f17c5335d5e9fc9f08044f6381b1bc3fa3c7a0 0217-fix-GHSA-q23r-tests-for-7.4-and-older-no-constructor.patch
+apply c062d0fcdfc42200f708c2b6845c11015dc7a4cf04624d57d62647ff7d8ff9ed 0218-fix-GHSA-qc49-test-for-7.4-no-str_contains.patch
+apply 73834c6b19578f41d5fd3d541aabdb78d54be1d76d231e8e8ea14434038eb06f 0219-Add-NEWS-entries-from-8.2.36.patch
+apply db4a0fd0675ada677d489fd2dc115b86eb5e6d59a91ca6d3b9ec0b40371bcaae 0220-ext-soap-fix-DTD-node-being-matched-as-an-element.patch
+apply 720201cc9ff7c32d037fb364b79a513faf1259961586067c079151c94078f46b 0221-fix-dtd_named_like_root-tests-for-8.0-and-older-use-.patch
