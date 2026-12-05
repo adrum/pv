@@ -189,8 +189,9 @@ on macOS) and `pcov` (shared-only, like Xdebug — use `xdebug.mode=coverage`).
 | `windows-arm64` | compiled from php.net's source on a native runner; treat as newer |
 
 Linux builds link glibc rather than static musl, because static musl has no
-`dlopen` and therefore no Xdebug. The trade is a glibc floor: binaries need a
-glibc at least as new as the build image's.
+`dlopen` and therefore no Xdebug. The trade is a glibc floor: PHP 8.2 and newer
+need glibc 2.17 or later, so they run on any distribution from the last
+decade; 7.4 to 8.1 need 2.35 or later (Ubuntu 22.04, Debian 12).
 
 ### Windows
 

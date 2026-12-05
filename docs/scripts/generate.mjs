@@ -275,9 +275,11 @@ Linux builds link **glibc** rather than static musl. Static musl has no
 \`dlopen\`, which means no shared Xdebug — and Xdebug cannot be linked
 statically either, so there is no static path to a PHP with a debugger.
 
-The trade is a floor: the resulting \`php\` needs a glibc at least as new as the
-build image's. The client itself has no such floor — \`pv\` is built against
-musl and runs anywhere.
+The trade is a floor. PHP 8.2 and newer, built with StaticPHP v3, need glibc
+2.17 or later, so they run on any distribution from the last decade. 7.4 to 8.1
+need a glibc at least as new as the build image's: 2.35 (Ubuntu 22.04,
+Debian 12). The client itself has no such floor — \`pv\` is built against musl
+and runs anywhere.
 `,
 );
 
