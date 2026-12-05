@@ -92,7 +92,7 @@ pub struct Manifest {
     pub schema: Option<u32>,
     /// version → platform → artifact
     pub php: BTreeMap<String, BTreeMap<String, Artifact>>,
-    /// pv's own releases, for `pv self update`.
+    /// pv's own releases, for `pv self-update`.
     pub pv: BTreeMap<String, BTreeMap<String, Artifact>>,
     /// PHP version → platform → the FrankenPHP built against that exact PHP,
     /// which installs into the version as `bin/frankenphp`.
@@ -154,7 +154,7 @@ impl Manifest {
         {
             bail!(
                 "this manifest uses schema {schema} and pv understands {SUPPORTED_SCHEMA} — \
-                 run `pv self update`"
+                 run `pv self-update`"
             );
         }
         Ok(manifest)
@@ -437,6 +437,6 @@ mod tests {
     fn a_newer_schema_asks_for_an_update() {
         let body = r#"{"schema": 99, "php": {}}"#;
         let error = Manifest::parse(body).unwrap_err().to_string();
-        assert!(error.contains("pv self update"), "{error}");
+        assert!(error.contains("pv self-update"), "{error}");
     }
 }

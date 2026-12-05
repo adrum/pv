@@ -1,4 +1,4 @@
-//! `pv self update` — replace this binary with the newest published one.
+//! `pv self-update` — replace this binary with the newest published one.
 
 use anyhow::{Context, Result, bail};
 

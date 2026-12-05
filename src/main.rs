@@ -154,9 +154,16 @@ enum Command {
     Cache(CacheCommand),
     /// Check the installation and report anything that would fail silently
     Doctor,
-    /// Manage pv itself
-    #[command(subcommand)]
-    #[command(name = "self")]
+    /// Replace this binary with the newest published build
+    #[command(name = "self-update")]
+    SelfUpdate {
+        /// Reinstall even when this is already the newest build
+        #[arg(long)]
+        force: bool,
+    },
+    /// The older spelling of `pv self-update`, kept so scripts written for
+    /// it keep working
+    #[command(subcommand, name = "self", hide = true)]
     Zelf(SelfCommand),
 }
 
@@ -245,7 +252,7 @@ fn run() -> Result<ExitCode> {
         Command::Tool(command) => cmd_tool(command, format),
         Command::Cache(command) => cmd_cache(command),
         Command::Doctor => cmd_doctor(format),
-        Command::Zelf(SelfCommand::Update { force }) => {
+        Command::SelfUpdate { force } | Command::Zelf(SelfCommand::Update { force }) => {
             selfupdate::update(force)?;
             Ok(ExitCode::SUCCESS)
         }

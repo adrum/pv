@@ -106,7 +106,7 @@
         $incoming = Join-Path $binDir 'pv.exe.incoming'
         # Install by rename, so a half-copied binary is never left on PATH.
         # A running pv.exe cannot be replaced, but it can be renamed — the
-        # same step-aside pv self update takes.
+        # same step-aside pv self-update takes.
         Copy-Item -Force $binary.FullName $incoming
         $old = Join-Path $binDir 'pv.old'
         Remove-Item -Force -ErrorAction SilentlyContinue $old
