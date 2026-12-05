@@ -72,10 +72,10 @@ STAGE_DIR="${ROOT_DIR}/.build/${PHP_LINE}-${PLATFORM}"
 # static path to a PHP with a debugger, and a debugger is table stakes — so
 # Linux builds link glibc.
 #
-# The trade: the resulting php needs a host glibc at least as new as the build
-# image's. Debian bookworm produces binaries requiring 2.36, which will not run
-# on Ubuntu 22.04 (2.35) or older. Move the build image back a release to lower
-# the floor.
+# The trade is a glibc floor. With StaticPHP v3 (PHP 8.2 and newer) it is
+# 2.17: v3 targets that version whatever the build image. With v2 (7.4 to
+# 8.1) the resulting php needs a glibc at least as new as the build image's,
+# 2.35 on Ubuntu 22.04.
 #
 # FrankenPHP (PV_FRANKENPHP_VERSION, below) is the exception: it loads no
 # shared extensions, so it links static musl and runs on any Linux, as
@@ -419,16 +419,24 @@ build_with_spc3() {
 # host, and it builds Linux against an old glibc. Its path is the `spc craft`
 # branch below; everything before and after the build is shared.
 #
-# FrankenPHP builds use v3 already: v2's FrankenPHP for PHP 8.6 segfaults at
-# startup on linux-x86_64 (in musl's sigaddset, from Go's cgo signal setup,
-# on a thread with no TLS), and v3's does not. The runtimes follow once v3
-# has been tried across every line and platform.
+# Runtimes for PHP 8.2 and newer build with v3, which passed every check on
+# every platform, Xdebug included, and gives Linux a glibc 2.17 floor. 7.4 to
+# 8.1 stay on v2 until v3 has been tried with their backports and patches.
 #
-# Except on Intel macOS, where v3's FrankenPHP link fails: the list of
-# symbols it exports, parsed from nm output, comes out with names missing
-# their first few characters ("andshake" for a handshake symbol), a
-# different set every build. v2 builds it there.
-if [[ -n "${FRANKENPHP_VERSION}" && "${PLATFORM}" != darwin-x86_64 ]]; then
+# FrankenPHP builds use v3 too: v2's FrankenPHP for PHP 8.6 segfaults at
+# startup on linux-x86_64 (in musl's sigaddset, from Go's cgo signal setup,
+# on a thread with no TLS), and v3's does not. Except on Intel macOS, where
+# v3's FrankenPHP link fails: the list of symbols it exports, parsed from nm
+# output, comes out with names missing their first few characters
+# ("andshake" for a handshake symbol), a different set every build. v2
+# builds it there.
+if [[ -n "${FRANKENPHP_VERSION}" ]]; then
+    if [[ "${PLATFORM}" == darwin-x86_64 ]]; then
+        SPC_MAJOR="${PV_SPC:-2}"
+    else
+        SPC_MAJOR="${PV_SPC:-3}"
+    fi
+elif [[ "$(printf '%s\n8.2\n' "${PHP_LINE}" | sort -V | head -1)" == "8.2" ]]; then
     SPC_MAJOR="${PV_SPC:-3}"
 else
     SPC_MAJOR="${PV_SPC:-2}"
