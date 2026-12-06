@@ -316,9 +316,22 @@ PY
 fi
 
 # --- Build ----------------------------------------------------------------
+# A short build directory. The builder builds under %TEMP%\php-<GUID>, and
+# mongodb's build config names 16 of its object directories by absolute
+# path, so with 8.4's in-tree extensions one "mkdir every object directory"
+# command passed 4,096 characters. NMAKE hands commands that long to cmd,
+# which it could not find, and 8.4 and 8.5 on windows-arm64 failed with
+# U1095. C:\pvt and an 8-character id keep it well under.
+SHORT_TEMP="$(cygpath -u "${SystemDrive:-C:}")/pvt"
+mkdir -p "${SHORT_TEMP}"
+sed -i 's/("php-" + \[System\.Guid\]::NewGuid()\.ToString())/("p" + [System.Guid]::NewGuid().ToString("N").Substring(0, 8))/' \
+    "${BUILDER}/public/Invoke-PhpBuild.ps1"
+grep -q 'Substring(0, 8)' "${BUILDER}/public/Invoke-PhpBuild.ps1" ||
+    fail "could not shorten php-windows-builder's build directory"
 echo ">>> building PHP ${PHP_VERSION} for ${ARCH} with php-windows-builder ${BUILDER_COMMIT:0:7}"
 (
     cd "${WORK}"
+    TEMP="$(cygpath -w "${SHORT_TEMP}")" TMP="$(cygpath -w "${SHORT_TEMP}")" \
     PV_PHP_SRC="$(cygpath -w "${WORK}/source/php-src")" pwsh -NoProfile -NonInteractive -Command "
         \$ErrorActionPreference = 'Stop'
         Import-Module '$(cygpath -w "${BUILDER}")' -Force
