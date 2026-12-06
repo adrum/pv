@@ -114,6 +114,12 @@ URLS=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz"
 } > craft.yml
 echo ">>> building FrankenPHP ${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+ (${FRANKENPHP_VARIANT})} with PHP ${PHP_TARGET} for ${PLATFORM} with StaticPHP ${SPC_VERSION}"
 sed 's/^/    /' craft.yml
+# v3 picks the Python PostgreSQL's meson build needs from NuGet's index of
+# python versions; show what this machine gets for it, as v3 asks for it,
+# since v3 reports only that it found none.
+echo ">>> curl.exe on PATH: $(cmd //c where curl.exe 2>/dev/null | tr -d '\r' | head -2 | paste -sd' ' -)"
+nuget_head="$(pwsh -NoProfile -NonInteractive -Command "& curl.exe -sfSL --connect-timeout 15 'https://api.nuget.org/v3-flatcontainer/python/index.json'; exit \$LASTEXITCODE" 2>&1 | head -c 160 || true)"
+echo ">>> NuGet python index, as v3 fetches it: ${nuget_head:-<empty>}"
 # From PowerShell rather than this bash: v3 reads some command output (the
 # NuGet index it picks Python from) through a Windows shell, and from Git
 # Bash that came back empty, failing the build with "Failed to get Python
