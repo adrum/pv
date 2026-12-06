@@ -71,16 +71,19 @@ esac
 export SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES="${MODULES}"
 
 # --- StaticPHP v3 ---------------------------------------------------------
+# Run from source with the runner's PHP (8.4+, which v3 needs), pinned to the
+# 3.0.0 release commit. The self-contained spc-windows-x64.exe read nothing
+# back from the commands whose output it captures (NuGet, Packagist and
+# GitHub API lookups), so every build stopped resolving its sources.
 SPC_VERSION="3.0.0"
-SPC_SHA256="b0e8a749cfb55cb4e5c4ce0a15231b85e315dd1b2cddb05cfeb097cc5297da24"
-SPC_URL="${PV_SPC_BASE:-https://dl.static-php.dev/v3/spc-bin}/${SPC_VERSION}/spc-windows-x64.exe"
+SPC_COMMIT="af35a74747b41ef093d0b81f568786c74b515a72"
 rm -rf "${WORK}"
 mkdir -p "${WORK}"
 cd "${WORK}"
-curl -fsSL --retry 3 -o spc.exe "${SPC_URL}"
-actual="$(sha256sum spc.exe | awk '{print $1}')"
-[[ "${actual}" == "${SPC_SHA256}" ]] ||
-    { echo "error: ${SPC_URL} does not match its pinned sha256 (got ${actual})" >&2; exit 1; }
+git clone --quiet --depth 1 --branch "${SPC_VERSION}" https://github.com/crazywhalecc/static-php-cli.git spc-src
+[[ "$(git -C spc-src rev-parse HEAD)" == "${SPC_COMMIT}" ]] ||
+    { echo "error: static-php-cli ${SPC_VERSION} is not commit ${SPC_COMMIT}" >&2; exit 1; }
+composer install --working-dir=spc-src --no-dev --no-interaction --prefer-dist --quiet
 
 PYTHON=""
 for candidate in python3 python py; do
@@ -147,12 +150,9 @@ json.dump(cache, open(path, "w"))
 PY
 
 # From PowerShell, with Windows' own System32 first on PATH as on any
-# Windows machine. From Git Bash, Git's MinGW curl.exe came first, and v3
-# gives commands a socket for stdout, which that curl writes nothing to
-# while exiting 0: v3 read an empty NuGet index for the Python PostgreSQL's
-# build needs and stopped with "Failed to get Python versions from the nuget
-# index". System32's curl.exe, and its bsdtar, are what v3 expects.
-pwsh -NoProfile -NonInteractive -Command "\$ErrorActionPreference = 'Stop'; \$env:PATH = \"\$env:SystemRoot\\System32;\$env:PATH\"; & .\\spc.exe doctor --auto-fix; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }; & .\\spc.exe craft craft.yml; exit \$LASTEXITCODE"
+# Windows machine, so v3 gets the curl.exe and bsdtar it expects rather than
+# Git's MinGW ones.
+pwsh -NoProfile -NonInteractive -Command "\$ErrorActionPreference = 'Stop'; \$env:PATH = \"\$env:SystemRoot\\System32;\$env:PATH\"; & php .\\spc-src\\bin\\spc doctor --auto-fix; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }; & php .\\spc-src\\bin\\spc craft craft.yml; exit \$LASTEXITCODE"
 
 PHP_BIN="${WORK}/buildroot/bin/php.exe"
 FRANKENPHP_BIN="${WORK}/buildroot/bin/frankenphp.exe"
