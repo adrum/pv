@@ -102,7 +102,7 @@ fi
 if [[ -z "${LLVM}" && -x "/c/Program Files/LLVM/bin/clang.exe" ]]; then
     LLVM="/c/Program Files/LLVM/bin"
 fi
-[[ -n "${LLVM}" && -x "${LLVM}/clang.exe" && -x "${LLVM}/llvm-ar.exe" ]] ||
+[[ -n "${LLVM}" && -x "${LLVM}/clang.exe" && -x "${LLVM}/llvm-ar.exe" && -x "${LLVM}/llvm-nm.exe" ]] ||
     fail "no Clang on this runner: neither Visual Studio's LLVM component nor C:\\Program Files\\LLVM"
 echo ">>> clang: $(w "${LLVM}/clang.exe")"
 # Visual Studio 2026 (vs18) packs ship the CLI objects inside php8embed.lib
@@ -124,6 +124,17 @@ fi
 git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v${FRANKENPHP_VERSION}" \
     https://github.com/php/frankenphp.git "${WORK}/frankenphp"
 SRC="${WORK}/frankenphp"
+
+# FrankenPHP defines the TSRM cache pointer (_tsrm_ls_cache) itself, for packs
+# whose php_embed.obj leaves it undefined. Packs whose php_embed.obj does
+# define it fail at link with a duplicate symbol, so keep only one.
+if "${LLVM}/llvm-nm.exe" --defined-only "$(w "${EMBED_LIB}")" 2>/dev/null | tr -d '\r' |
+    grep -qE '^[0-9a-fA-F]+ [A-Z] _?_tsrm_ls_cache$'; then
+    grep -q '^TSRMLS_MAIN_CACHE_DEFINE()$' "${SRC}/frankenphp.c" ||
+        fail "frankenphp.c no longer defines the TSRM cache the way this script expects"
+    sed -i 's/^TSRMLS_MAIN_CACHE_DEFINE()$//' "${SRC}/frankenphp.c"
+    echo ">>> php8embed.lib defines _tsrm_ls_cache; using its definition"
+fi
 
 # vcpkg at the baseline FrankenPHP pins: the runner's copy lags behind it.
 baseline="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["builtin-baseline"])' "$(w "${SRC}/vcpkg.json")" | tr -d '\r')"
