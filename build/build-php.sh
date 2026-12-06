@@ -72,10 +72,8 @@ STAGE_DIR="${ROOT_DIR}/.build/${PHP_LINE}-${PLATFORM}"
 # static path to a PHP with a debugger, and a debugger is table stakes — so
 # Linux builds link glibc.
 #
-# The trade is a glibc floor. With StaticPHP v3 (PHP 8.2 and newer) it is
-# 2.17: v3 targets that version whatever the build image. With v2 (7.4 to
-# 8.1) the resulting php needs a glibc at least as new as the build image's,
-# 2.35 on Ubuntu 22.04.
+# The trade is a glibc floor, 2.17: StaticPHP v3 targets that version
+# whatever the build image.
 #
 # FrankenPHP (PV_FRANKENPHP_VERSION, below) is the exception: it loads no
 # shared extensions, so it links static musl and runs on any Linux, as
@@ -455,9 +453,9 @@ build_with_spc3() {
 # host, and it builds Linux against an old glibc. Its path is the `spc craft`
 # branch below; everything before and after the build is shared.
 #
-# Runtimes for PHP 8.2 and newer build with v3, which passed every check on
-# every platform, Xdebug included, and gives Linux a glibc 2.17 floor. 7.4 to
-# 8.1 stay on v2 until v3 has been tried with their backports and patches.
+# Runtimes build with v3: it passed every check on every platform, Xdebug
+# and the end-of-life lines' backports included, and gives Linux a glibc 2.17
+# floor. The one exception is 7.4 and 8.0 on Intel macOS, below.
 #
 # FrankenPHP builds use v3 too: v2's FrankenPHP for PHP 8.6 segfaults at
 # startup on linux-x86_64 (in musl's sigaddset, from Go's cgo signal setup,
@@ -472,10 +470,13 @@ if [[ -n "${FRANKENPHP_VERSION}" ]]; then
     else
         SPC_MAJOR="${PV_SPC:-3}"
     fi
-elif [[ "$(printf '%s\n8.2\n' "${PHP_LINE}" | sort -V | head -1)" == "8.2" ]]; then
-    SPC_MAJOR="${PV_SPC:-3}"
-else
+elif [[ "${PLATFORM}" == darwin-x86_64 && ( "${PHP_LINE}" == 7.4 || "${PHP_LINE}" == 8.0 ) ]]; then
+    # v3's 7.4 and 8.0 for Intel macOS crash during startup, in
+    # zend_string_concat2 with the top half of its frame pointer gone; 8.1
+    # and newer run there, and 7.4 and 8.0 run everywhere else.
     SPC_MAJOR="${PV_SPC:-2}"
+else
+    SPC_MAJOR="${PV_SPC:-3}"
 fi
 case "${PLATFORM}" in
     darwin-arm64)  SPC_ASSET="macos-aarch64" ;;

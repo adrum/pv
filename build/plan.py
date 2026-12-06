@@ -95,6 +95,9 @@ UNIX_FILES = [
     "build/install-musl.sh",
     "build/fetch-backports.sh",
     "build/resolve-php-version.py",
+    "build/spc3/php2shell_74.patch",
+    "build/spc3/php2shell_80.patch",
+    "build/spc3/php2shell_81.patch",
 ]
 WINDOWS_PACKAGE_FILES = [
     "build/build-php.sh",
