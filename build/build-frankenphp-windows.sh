@@ -205,38 +205,105 @@ done
 
 ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+-${FRANKENPHP_VARIANT}}-php${PHP_VERSION}-${PLATFORM}"
 TARBALL="${ARCHIVE_ROOT}.tar.gz"
+# The tarball holds one folder, frankenphp\, which pv installs as
+# versions\<version>\frankenphp\: frankenphp.exe has to sit beside the
+# thread-safe php8ts.dll, its DLLs and its own ext\, none of which can share
+# the version's bin\ (that holds the non-thread-safe PHP, and on Windows on
+# Arm, arm64 DLLs this x64 build cannot load). pv 0.4.0, which expects
+# frankenphp.exe at the top, refuses this layout rather than installing it
+# broken.
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}"
-cp -R "${OUT}" "${STAGE_DIR}/${ARCHIVE_ROOT}"
-mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses"
-cp "${SRC}/LICENSE" "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/frankenphp-LICENSE.txt"
-cat > "${STAGE_DIR}/${ARCHIVE_ROOT}/README-pv.txt" <<EOF
+mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}"
+FP_DIR="${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp"
+cp -R "${OUT}" "${FP_DIR}"
+# php.net's other SAPIs and build files: FrankenPHP is the SAPI here.
+rm -rf "${FP_DIR:?}/dev"
+rm -f "${FP_DIR}"/{php,php-cgi,php-win,phpdbg,deplister}.exe "${FP_DIR}"/php8{phpdbg,apache2_4}.dll \
+    "${FP_DIR}"/php8embed.lib "${FP_DIR}"/{phar.phar.bat,pharcommand.phar} \
+    "${FP_DIR}"/php.ini-{development,production} "${FP_DIR}"/{news.txt,README.md}
+mkdir -p "${FP_DIR}/licenses"
+cp "${SRC}/LICENSE" "${FP_DIR}/licenses/frankenphp-LICENSE.txt"
+for notice in license.txt readme-redist-bins.txt; do
+    [[ -f "${FP_DIR}/${notice}" ]] && mv "${FP_DIR}/${notice}" "${FP_DIR}/licenses/${notice}"
+done
+[[ -f "${FP_DIR}/licenses/license.txt" ]] ||
+    fail "${PHP_ZIP} carries no license.txt — refusing to ship a binary distribution without it"
+
+# The extensions the runtime's etc\php.ini enables (package-php-windows.sh),
+# as php.net's thread-safe DLLs, less FFI, which no pv FrankenPHP carries.
+# PHP finds this file beside frankenphp.exe, or through PHPRC, which pv sets
+# when it runs FrankenPHP; pv replaces the placeholder with the version's
+# directory when it installs it.
+WANTED="bz2 curl fileinfo ftp gd gettext gmp intl ldap mbstring exif mysqli openssl pdo_mysql pdo_pgsql pdo_sqlite pgsql shmop soap sockets sodium sqlite3 sysvshm tidy xsl zip"
+ENABLED=()
+for ext in ${WANTED}; do
+    [[ -f "${FP_DIR}/ext/php_${ext}.dll" ]] && ENABLED+=("${ext}")
+done
+{
+    cat <<EOF
+; pv php.ini for FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION}
+;
+; FrankenPHP reads this file, not etc\\php.ini: its PHP is thread-safe and
+; loads only the thread-safe extensions in frankenphp\\ext.
+extension_dir = "@PV_PREFIX@\\frankenphp\\ext"
+memory_limit = 512M
+max_execution_time = 300
+upload_max_filesize = 100M
+post_max_size = 100M
+date.timezone = UTC
+
+EOF
+    for ext in "${ENABLED[@]}"; do
+        echo "extension=${ext}"
+    done
+    [[ -f "${FP_DIR}/ext/php_opcache.dll" ]] && echo "zend_extension=opcache"
+} > "${FP_DIR}/php-frankenphp.ini"
+
+cat > "${FP_DIR}/README-pv.txt" <<EOF
 FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built by pv.
 
 frankenphp.exe, built the way upstream FrankenPHP builds its Windows release,
 beside php.net's thread-safe PHP ${PHP_VERSION} (${PHP_ZIP}, sha256
-${PHP_ZIP_SHA256}) and the DLLs it loads: brotli and pthreads from vcpkg,
-and libwatcher-c. Caddy modules: mercure, vulcain and cbrotli. Windows on Arm
-runs it under x64 emulation.
+${PHP_ZIP_SHA256}), its extensions in ext\\, and the DLLs it loads: brotli
+and pthreads from vcpkg, and libwatcher-c. Caddy modules: mercure, vulcain
+and cbrotli. Windows on Arm runs it under x64 emulation.
 
-php.net's license is license.txt; FrankenPHP's is licenses/. Built from
-https://github.com/adrum/pv/tree/main/build.
+php-frankenphp.ini is the php.ini FrankenPHP reads. Licenses are in
+licenses\\. Built from https://github.com/adrum/pv/tree/main/build.
 EOF
 if [[ "${FRANKENPHP_VARIANT}" == mercure-redis ]]; then
-    curl -fsSL --retry 3 -o "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/opencure-LICENSE.txt" \
+    curl -fsSL --retry 3 -o "${FP_DIR}/licenses/opencure-LICENSE.txt" \
         "https://raw.githubusercontent.com/adrum/opencure/${OPENCURE_VERSION}/LICENSE"
-    cat >> "${STAGE_DIR}/${ARCHIVE_ROOT}/README-pv.txt" <<EOF
+    cat >> "${FP_DIR}/README-pv.txt" <<EOF
 
 This is the mercure-redis variant: it also includes opencure ${OPENCURE_VERSION}, a
 Redis Streams transport for the Mercure hub (Caddy module
 http.handlers.mercure.redis), licensed under the GNU Affero General Public
-License v3.0 (licenses/opencure-LICENSE.txt); its source, exactly as built
+License v3.0 (licenses\\opencure-LICENSE.txt); its source, exactly as built
 here, is at https://github.com/adrum/opencure/tree/${OPENCURE_VERSION}
 EOF
 fi
 
-"${SCRIPT_DIR}/verify-frankenphp.sh" "${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp.exe" \
+# Verify as pv runs it: PHPRC at the ini, its placeholder filled in.
+VERIFY_INI="${WORK}/php-frankenphp.ini"
+sed "s|@PV_PREFIX@\\\\frankenphp|$(w "${FP_DIR}" | sed 's/\\/\\\\/g')|" \
+    "${FP_DIR}/php-frankenphp.ini" > "${VERIFY_INI}"
+PHPRC="$(w "${VERIFY_INI}")"
+export PHPRC
+loaded="$("${FP_DIR}/frankenphp.exe" php-cli -m 2>&1 | tr -d '\r')" ||
+    fail "frankenphp php-cli -m does not run with php-frankenphp.ini"
+if grep -qiE 'warning|unable to load|error' <<<"${loaded}"; then
+    sed 's/^/  /' <<<"${loaded}" >&2
+    fail "an extension in php-frankenphp.ini does not load"
+fi
+for ext in "${ENABLED[@]}"; do
+    grep -qix "${ext}" <<<"${loaded}" || fail "php-frankenphp.ini enables ${ext} but it is not loaded"
+done
+echo ">>> php-frankenphp.ini loads ${#ENABLED[@]} extensions"
+
+"${SCRIPT_DIR}/verify-frankenphp.sh" "${FP_DIR}/frankenphp.exe" \
     "${FRANKENPHP_VERSION}" "${PHP_VERSION}" "${FRANKENPHP_VARIANT}"
+unset PHPRC
 
 mkdir -p "${DIST_DIR}"
 tar -czf "${DIST_DIR}/${TARBALL}" -C "${STAGE_DIR}" "${ARCHIVE_ROOT}"
