@@ -365,11 +365,17 @@ build_with_spc3() {
     # v3 patches 7.4, 8.0 and 8.1 with its own copy of a fix Debian's
     # backport series also carries; the post-extract hook takes v3's out
     # first (build/spc3/, from v3 3.0.0, so it matches what v3 applied).
+    #
+    # They also predate OpenSSL 4, which made structures such as
+    # ASN1_OCTET_STRING opaque that their ext/openssl reads directly, and v3
+    # builds OpenSSL 4. They get OpenSSL 3.5, the LTS line (supported to 2030).
+    local openssl_url=""
     case "${PHP_LINE}" in
         7.4|8.0|8.1)
             if [[ -n "${PV_BACKPORTS:-}" ]]; then
                 export PV_SPC3_REVERT="${SCRIPT_DIR}/spc3/php2shell_${PHP_LINE//./}.patch"
             fi
+            openssl_url="https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
             ;;
     esac
     # The exact release, never "newest in the line".
@@ -379,10 +385,11 @@ build_with_spc3() {
     [[ -n "${XDEBUG_URL}" ]] && urls+=("ext-xdebug:${XDEBUG_URL}")
     [[ -n "${SSH2_URL}" ]] && urls+=("ext-ssh2:${SSH2_URL}")
     [[ -n "${FRANKENPHP_URL}" ]] && urls+=("frankenphp:${FRANKENPHP_URL}")
+    [[ -n "${openssl_url}" ]] && urls+=("openssl:${openssl_url}")
     for entry in ${CUSTOM_SOURCES[@]+"${CUSTOM_SOURCES[@]}"}; do
         urls+=("$(spc3_source "${entry%%:*}"):${entry#*:}")
     done
-    ignore="php-src,ext-xdebug,ext-ssh2${FRANKENPHP_URL:+,frankenphp}"
+    ignore="php-src,ext-xdebug,ext-ssh2${FRANKENPHP_URL:+,frankenphp}${openssl_url:+,openssl}"
     for entry in ${CUSTOMIZABLE_SOURCES//,/ }; do
         [[ "${entry}" == libaom ]] && continue  # v3 takes libaom releases, not git
         ignore+=",$(spc3_source "${entry}")"
