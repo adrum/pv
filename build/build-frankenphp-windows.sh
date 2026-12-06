@@ -64,7 +64,7 @@ w() { cygpath -w "$1"; }
 # From the release feed, verified against the sha256 it carries, for the
 # exact release the wave planned (PV_PHP_VERSION).
 curl -fsSL --retry 3 -o "${WORK}/releases.json" https://windows.php.net/downloads/releases/releases.json
-read -r PHP_VERSION PHP_ZIP PHP_ZIP_SHA256 DEVEL_ZIP DEVEL_SHA256 < <("${PYTHON}" - "$(w "${WORK}/releases.json")" "${PHP_LINE}" <<'PY'
+IFS=$' \t\r' read -r PHP_VERSION PHP_ZIP PHP_ZIP_SHA256 DEVEL_ZIP DEVEL_SHA256 < <("${PYTHON}" - "$(w "${WORK}/releases.json")" "${PHP_LINE}" <<'PY'
 import json, re, sys
 feed = json.load(open(sys.argv[1]))
 line = feed.get(sys.argv[2]) or {}
@@ -113,7 +113,7 @@ tar -xzf "${WORK}/frankenphp.tar.gz" -C "${WORK}/frankenphp" --strip-components 
 SRC="${WORK}/frankenphp"
 
 # vcpkg at the baseline FrankenPHP pins: the runner's copy lags behind it.
-baseline="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["builtin-baseline"])' "$(w "${SRC}/vcpkg.json")")"
+baseline="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["builtin-baseline"])' "$(w "${SRC}/vcpkg.json")" | tr -d '\r')"
 VCPKG_ROOT_U="$(cygpath -u "${VCPKG_INSTALLATION_ROOT:?the runner has no vcpkg}")"
 git -C "${VCPKG_ROOT_U}" fetch --quiet origin "${baseline}"
 git -C "${VCPKG_ROOT_U}" checkout --quiet "${baseline}"
