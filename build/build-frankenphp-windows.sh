@@ -168,7 +168,11 @@ fi
 fw() { w "$1" | tr '\\' '/'; }
 D="$(fw "${DEVEL}")"
 export CGO_ENABLED=1 CC=clang CXX=clang++
-PATH="${LLVM}:$(cygpath -u "${VCPKG_OUT}/bin"):${WATCHER}:${OUT}:${PATH}"
+# Strawberry Perl first: the runner's pkg-config, which caddy-cbrotli's cgo
+# calls, is Strawberry's pkg-config.bat, which re-runs itself with the
+# first perl on PATH, and from Git Bash that was Git's ("Can't find
+# C:\Strawberry\perl\bin\pkg-config.bat on PATH").
+PATH="/c/Strawberry/perl/bin:${LLVM}:$(cygpath -u "${VCPKG_OUT}/bin"):${WATCHER}:${OUT}:${PATH}"
 export PATH
 PKG_CONFIG_PATH="$(w "${VCPKG_OUT}/lib/pkgconfig")"
 export PKG_CONFIG_PATH
