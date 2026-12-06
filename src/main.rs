@@ -331,8 +331,13 @@ fn cmd_install(version: &str, force: bool, frankenphp: Option<&str>) -> Result<E
             .as_deref()
             .map(|variant| format!(" ({variant})"))
             .unwrap_or_default();
+        let emulated = if platform::current().is_ok_and(|native| native != frankenphp.platform) {
+            format!(" (the {} build, which runs under emulation)", frankenphp.platform)
+        } else {
+            String::new()
+        };
         format!(
-            "{verb} FrankenPHP {}{variant} for PHP {} — run it with `frankenphp` or `pv run frankenphp`",
+            "{verb} FrankenPHP {}{variant}{emulated} for PHP {} — run it with `frankenphp` or `pv run frankenphp`",
             frankenphp.version, outcome.version
         )
     });
@@ -471,10 +476,18 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
         let available = manifest.php_versions_any(&platforms);
         let frankenphp_for = |version: &Version| {
             manifest
-                .frankenphp_artifact(version, platform, None)
-                .map(|artifact| artifact.frankenphp.clone().unwrap_or_default())
+                .frankenphp_artifact_any(version, &platforms, None)
+                .map(|(_, artifact)| artifact.frankenphp.clone().unwrap_or_default())
         };
-        let variants_for = |version: &Version| manifest.frankenphp_variants_for(version, platform);
+        let variants_for = |version: &Version| {
+            let mut variants: Vec<&str> = platforms
+                .iter()
+                .flat_map(|platform| manifest.frankenphp_variants_for(version, platform))
+                .collect();
+            variants.sort_unstable();
+            variants.dedup();
+            variants
+        };
         if available.is_empty() {
             format.emit(
                 serde_json::json!({ "platform": platform, "available": [] }),

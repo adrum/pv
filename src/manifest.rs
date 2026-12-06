@@ -244,6 +244,21 @@ impl Manifest {
             .get(platform)
     }
 
+    /// The FrankenPHP for this PHP from the first of `platforms` that has
+    /// one, and which platform that was: native first, then one this machine
+    /// runs under emulation (x64 FrankenPHP on Windows on Arm).
+    pub fn frankenphp_artifact_any<'a>(
+        &self,
+        version: &Version,
+        platforms: &'a [String],
+        variant: Option<&str>,
+    ) -> Option<(&'a str, &Artifact)> {
+        platforms.iter().find_map(|platform| {
+            self.frankenphp_artifact(version, platform, variant)
+                .map(|artifact| (platform.as_str(), artifact))
+        })
+    }
+
     /// The variants published for this PHP and platform, by name.
     pub fn frankenphp_variants_for(&self, version: &Version, platform: &str) -> Vec<&str> {
         self.frankenphp_variants
@@ -430,6 +445,25 @@ mod tests {
             manifest
                 .frankenphp_variants_for(&version, "darwin-arm64")
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn frankenphp_falls_back_to_an_emulated_platform() {
+        let body = r#"{
+          "frankenphp": {"8.4.28": {"windows-x86_64": {"file": "x", "url": "u", "sha256": "s"}}}
+        }"#;
+        let manifest = Manifest::parse(body).unwrap();
+        let version = Version::new(8, 4, 28);
+        let platforms = vec!["windows-arm64".to_string(), "windows-x86_64".to_string()];
+        let (platform, artifact) = manifest
+            .frankenphp_artifact_any(&version, &platforms, None)
+            .unwrap();
+        assert_eq!((platform, artifact.file.as_str()), ("windows-x86_64", "x"));
+        assert!(
+            manifest
+                .frankenphp_artifact_any(&version, &platforms[..1], None)
+                .is_none()
         );
     }
 

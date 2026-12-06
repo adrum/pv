@@ -24,6 +24,9 @@ pub const MIN_LINE: (u64, u64) = (8, 2);
 pub struct Outcome {
     /// The FrankenPHP version now installed.
     pub version: String,
+    /// The platform whose build was installed; on Windows on Arm, the x64
+    /// one, which runs under emulation.
+    pub platform: String,
     /// The variant now installed; `None` for the standard build.
     pub variant: Option<String>,
     pub changed: bool,
@@ -100,13 +103,15 @@ pub fn not_published(
 pub fn install(
     manifest: &Manifest,
     version: &Version,
-    platform: &str,
+    platforms: &[String],
     variant: Option<&str>,
     force: bool,
 ) -> Result<Outcome> {
-    let artifact = manifest
-        .frankenphp_artifact(version, platform, variant)
-        .ok_or_else(|| not_published(manifest, version, platform, variant))?;
+    let preferred = platforms.first().map(String::as_str).unwrap_or_default();
+    let (platform, artifact) = manifest
+        .frankenphp_artifact_any(version, platforms, variant)
+        .ok_or_else(|| not_published(manifest, version, preferred, variant))?;
+    let platform = platform.to_string();
     let expected = artifact.verified_sha256()?;
     let frankenphp = artifact
         .frankenphp
@@ -125,6 +130,7 @@ pub fn install(
     {
         return Ok(Outcome {
             version: frankenphp,
+            platform: platform.clone(),
             variant: variant.map(str::to_string),
             changed: false,
         });
@@ -189,6 +195,7 @@ pub fn install(
 
     Ok(Outcome {
         version: frankenphp,
+        platform,
         variant: variant.map(str::to_string),
         changed: true,
     })

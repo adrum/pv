@@ -60,13 +60,13 @@ pub fn install(
     // not exist, rather than installing the PHP and then failing.
     if let Some(variant) = &with_frankenphp
         && manifest
-            .frankenphp_artifact(&version, &platform, variant.as_deref())
+            .frankenphp_artifact_any(&version, &platforms, variant.as_deref())
             .is_none()
     {
         return Err(frankenphp::not_published(
             &manifest,
             &version,
-            &platform,
+            &platforms[0],
             variant.as_deref(),
         ));
     }
@@ -93,7 +93,7 @@ pub fn install(
     {
         let frankenphp = if let Some(variant) = &with_frankenphp {
             let outcome =
-                frankenphp::install(&manifest, &version, &platform, variant.as_deref(), force)?;
+                frankenphp::install(&manifest, &version, &platforms, variant.as_deref(), force)?;
             shims::sync()?;
             Some(outcome)
         } else {
@@ -194,14 +194,14 @@ pub fn install(
         Some(frankenphp::install(
             &manifest,
             &version,
-            &platform,
+            &platforms,
             variant.as_deref(),
             force,
         )?)
     } else if let Some(variant) = &kept_frankenphp {
         // Carried over rather than asked for: losing it is worth a warning,
         // not a failed install of the PHP itself.
-        match frankenphp::install(&manifest, &version, &platform, variant.as_deref(), force) {
+        match frankenphp::install(&manifest, &version, &platforms, variant.as_deref(), force) {
             Ok(outcome) => Some(outcome),
             Err(error) => {
                 eprintln!(
