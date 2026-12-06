@@ -114,8 +114,11 @@ URLS=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz"
 } > craft.yml
 echo ">>> building FrankenPHP ${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+ (${FRANKENPHP_VARIANT})} with PHP ${PHP_TARGET} for ${PLATFORM} with StaticPHP ${SPC_VERSION}"
 sed 's/^/    /' craft.yml
-./spc.exe doctor --auto-fix
-./spc.exe craft craft.yml
+# From PowerShell rather than this bash: v3 reads some command output (the
+# NuGet index it picks Python from) through a Windows shell, and from Git
+# Bash that came back empty, failing the build with "Failed to get Python
+# versions from the nuget index" although curl succeeded.
+pwsh -NoProfile -NonInteractive -Command "\$ErrorActionPreference = 'Stop'; & .\\spc.exe doctor --auto-fix; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }; & .\\spc.exe craft craft.yml; exit \$LASTEXITCODE"
 
 PHP_BIN="${WORK}/buildroot/bin/php.exe"
 FRANKENPHP_BIN="${WORK}/buildroot/bin/frankenphp.exe"
