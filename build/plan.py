@@ -116,12 +116,12 @@ WINDOWS_SOURCE_FILES = WINDOWS_PACKAGE_FILES + [
 ]
 
 # A FrankenPHP build reads everything a runtime build does, plus its verifier.
-FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh"]
+FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh", "build/build-frankenphp-windows.sh"]
 
 # FrankenPHP builds: PHP lines FrankenPHP supports, on the platforms where
 # spc builds it (Windows uses upstream's own zip).
 FRANKENPHP_LINES = "8.2,8.3,8.4,8.5,8.6"
-FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64"
+FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64,windows-x86_64"
 # Variants, each a separate artifact with extra Caddy modules (see
 # build-php.sh). "standard" is the plain build.
 FRANKENPHP_VARIANTS = "standard"
@@ -367,7 +367,9 @@ def main() -> int:
         current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"])
         for variant in franken_variants:
             for platform in franken_platforms:
-                if platform not in RUNNERS or platform.startswith("windows-"):
+                # Windows on Arm installs the x64 build: StaticPHP v3 builds
+                # Windows for x64 only.
+                if platform not in RUNNERS or platform == "windows-arm64":
                     raise SystemExit(f"FrankenPHP is not built for {platform}")
                 for line in franken_lines:
                     inputs, version = frankenphp_fingerprint(frankenphp, variant, line, platform, upstream)
