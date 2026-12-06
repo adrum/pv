@@ -118,10 +118,11 @@ if [[ -n "${members}" ]]; then
 fi
 
 # --- FrankenPHP source and its native dependencies --------------------------
-curl -fsSL --retry 3 -o "${WORK}/frankenphp.tar.gz" \
-    "https://github.com/php/frankenphp/archive/refs/tags/v${FRANKENPHP_VERSION}.tar.gz"
-mkdir -p "${WORK}/frankenphp"
-tar -xzf "${WORK}/frankenphp.tar.gz" -C "${WORK}/frankenphp" --strip-components 1
+# Cloned rather than unpacked from the release tarball: the tarball holds
+# symlinks (testdata/), which tar cannot create on Windows; git, as upstream
+# checks it out, stores them as plain files.
+git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v${FRANKENPHP_VERSION}" \
+    https://github.com/php/frankenphp.git "${WORK}/frankenphp"
 SRC="${WORK}/frankenphp"
 
 # vcpkg at the baseline FrankenPHP pins: the runner's copy lags behind it.
