@@ -109,15 +109,15 @@ jobs:
           restore-keys: |
             downloads-${{ env.DOWNLOADS_SCOPE }}-${{ hashFiles('build/spc-patches.sh') }}-
 
-      - name: PHP to run StaticPHP v3 from source
-        # Windows FrankenPHP builds run v3 from source (see
-        # build-frankenphp-windows.sh), which needs PHP 8.4+ and Composer.
+      - name: Go for Windows FrankenPHP builds
+        # build-frankenphp-windows.sh builds FrankenPHP the way upstream does
+        # on Windows, with go build; the runner carries vcpkg and Visual
+        # Studio's Clang already.
         if: matrix.frankenphp && matrix.platform == 'windows-x86_64'
-        uses: shivammathur/setup-php@v2
+        uses: actions/setup-go@v5
         with:
-          php-version: '8.4'
-          extensions: mbstring, tokenizer, curl, openssl, zip, sodium, filter, fileinfo, phar
-          tools: composer
+          go-version: 'stable'
+          cache: false
 
       - name: Hide Homebrew's OpenSSL headers
         # Intel macOS runners keep Homebrew in /usr/local, whose include

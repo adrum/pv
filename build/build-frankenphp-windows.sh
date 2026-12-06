@@ -1,18 +1,24 @@
 #!/bin/bash
 set -euo pipefail
 
-# Build a static FrankenPHP for one PHP line on Windows x64 and package it as
-# a pv artifact, the same shape as build-php.sh's FrankenPHP builds:
+# Build FrankenPHP for one PHP line on Windows x64 and package it as a pv
+# artifact, named like build-php.sh's FrankenPHP builds:
 #
 #   PV_FRANKENPHP_VERSION=1.14.1 ./build/build-frankenphp-windows.sh 8.4 windows-x86_64
 #
 # Output: dist/frankenphp-<version>[-<variant>]-php<php>-windows-x86_64.tar.gz
 # plus .sha256 and .build sidecars.
 #
-# StaticPHP v3 builds it: its Windows FrankenPHP path links a thread-safe
-# static PHP with Go for Windows and Clang from Visual Studio's LLVM
-# component. v3 builds Windows for x64 only, so there is no windows-arm64
-# FrankenPHP; pv installs this one there, where it runs under emulation.
+# Upstream FrankenPHP's own Windows recipe (.github/workflows/windows.yaml):
+# php.net's thread-safe build and its devel pack for the exact PHP release,
+# brotli and pthreads from vcpkg at FrankenPHP's pinned baseline, the watcher
+# library, and `go build` with Visual Studio's Clang. The result is
+# frankenphp.exe beside php8ts.dll and php.net's other DLLs, not one static
+# binary. Built for x64 only: Windows on Arm installs this build and runs it
+# under emulation.
+#
+# Run on a GitHub Windows runner, which carries Visual Studio with its LLVM
+# component, vcpkg and Go (set up by the workflow).
 
 PHP_LINE="${1:?usage: $0 <php-line> windows-x86_64}"
 PLATFORM="${2:-windows-x86_64}"
@@ -22,68 +28,20 @@ PLATFORM="${2:-windows-x86_64}"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 DIST_DIR="${ROOT_DIR}/dist"
+# shellcheck disable=SC1091
+source "${SCRIPT_DIR}/cached-download.sh"
+
+fail() { echo "error: $*" >&2; exit 1; }
 
 FRANKENPHP_VERSION="${PV_FRANKENPHP_VERSION:?PV_FRANKENPHP_VERSION is required}"
 FRANKENPHP_VERSION="${FRANKENPHP_VERSION#v}"
 FRANKENPHP_VARIANT="${PV_FRANKENPHP_VARIANT:-}"
-
-# Short, because Windows builds trip over path lengths (see the NMAKE note in
-# build-php-windows.sh). Logs are copied back into the repository for CI.
-WORK="$(cygpath -u "${SystemDrive:-C:}")/pvf/${PHP_LINE}${FRANKENPHP_VARIANT:+-${FRANKENPHP_VARIANT}}"
-LOG_COPY="${ROOT_DIR}/.spc-cache/${PHP_LINE}-frankenphp-${FRANKENPHP_VARIANT:+${FRANKENPHP_VARIANT}-}${PLATFORM}"
-STAGE_DIR="${ROOT_DIR}/.build/${PHP_LINE}-frankenphp-${PLATFORM}"
-keep_logs() {
-    mkdir -p "${LOG_COPY}"
-    [[ -d "${WORK}/log" ]] && cp -R "${WORK}/log" "${LOG_COPY}/" 2>/dev/null || true
-    [[ -f "${WORK}/craft.yml" ]] && cp "${WORK}/craft.yml" "${LOG_COPY}/" 2>/dev/null || true
-}
-trap keep_logs EXIT
-
-# --- Extensions -----------------------------------------------------------
-# pv's runtime set, less what v3 does not build on Windows (ldap,
-# password-argon2, pcntl, posix, sysvmsg, sysvsem, uuid) and FFI, which no
-# FrankenPHP build carries.
-EXTENSIONS="apcu,bcmath,bz2,calendar,ctype,curl,dom,exif,fileinfo,filter,ftp,gd,imagick,gettext,gmp,iconv,igbinary,intl,mbstring,mbregex,msgpack,mysqli,mysqlnd,opcache,openssl,pdo,pdo_mysql,pdo_pgsql,pgsql,phar,readline,redis,mongodb,session,shmop,simplexml,soap,sockets,sodium,sqlite3,pdo_sqlite,ssh2,sysvshm,tidy,tokenizer,xml,xmlreader,xmlwriter,xsl,yaml,zip,zlib"
-PACKAGES="onig,libavif,nghttp2,brotli"
-for ext in ${PV_STRIP_EXTENSIONS:+${PV_STRIP_EXTENSIONS//,/ }}; do
-    EXTENSIONS="$(echo "${EXTENSIONS}" | tr ',' '\n' | grep -vx "${ext}" | paste -sd, -)"
-done
-
-# Extensions whose newest release does not build against 8.6, pinned as in
-# build-php.sh.
-CUSTOM_URLS=()
-if [[ "${PHP_LINE}" == 8.6 ]]; then
-    CUSTOM_URLS+=(
-        "ext-apcu:https://github.com/krakjoe/apcu/archive/5f76aa6322da038885e4eeb2b59f9708a4266206.tar.gz"
-        "ext-igbinary:https://github.com/igbinary/igbinary/archive/938c05d3eb953663b20f4bcc7ca5b4cafb249b52.tar.gz"
-        "ext-msgpack:https://github.com/msgpack/msgpack-php/archive/4a6890850a9065f9a211951df4fc39c5a4c498ab.tar.gz"
-        "ext-redis:https://pecl.php.net/get/redis-6.4.0RC2.tgz"
-    )
-fi
-
-MODULES="--with github.com/dunglas/mercure/caddy --with github.com/dunglas/vulcain/caddy --with github.com/dunglas/caddy-cbrotli"
 OPENCURE_VERSION="v0.2.0"
+WATCHER_VERSION="0.14.5"
 case "${FRANKENPHP_VARIANT}" in
-    "") ;;
-    mercure-redis) MODULES+=" --with github.com/adrum/opencure@${OPENCURE_VERSION}" ;;
-    *) echo "error: unknown FrankenPHP variant ${FRANKENPHP_VARIANT}" >&2; exit 2 ;;
+    ""|mercure-redis) ;;
+    *) fail "unknown FrankenPHP variant ${FRANKENPHP_VARIANT}" ;;
 esac
-export SPC_CMD_VAR_FRANKENPHP_XCADDY_MODULES="${MODULES}"
-
-# --- StaticPHP v3 ---------------------------------------------------------
-# Run from source with the runner's PHP (8.4+, which v3 needs), pinned to the
-# 3.0.0 release commit. The self-contained spc-windows-x64.exe read nothing
-# back from the commands whose output it captures (NuGet, Packagist and
-# GitHub API lookups), so every build stopped resolving its sources.
-SPC_VERSION="3.0.0"
-SPC_COMMIT="af35a74747b41ef093d0b81f568786c74b515a72"
-rm -rf "${WORK}"
-mkdir -p "${WORK}"
-cd "${WORK}"
-git clone --quiet --depth 1 --branch "${SPC_VERSION}" https://github.com/crazywhalecc/static-php-cli.git spc-src
-[[ "$(git -C spc-src rev-parse HEAD)" == "${SPC_COMMIT}" ]] ||
-    { echo "error: static-php-cli ${SPC_VERSION} is not commit ${SPC_COMMIT}" >&2; exit 1; }
-composer install --working-dir=spc-src --no-dev --no-interaction --prefer-dist --quiet
 
 PYTHON=""
 for candidate in python3 python py; do
@@ -92,99 +50,154 @@ for candidate in python3 python py; do
         break
     fi
 done
-PHP_TARGET="${PV_PHP_VERSION:-$("${PYTHON:?python is required}" "${SCRIPT_DIR}/resolve-php-version.py" "${PHP_LINE}")}"
-URLS=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz"
-      "frankenphp:https://github.com/php/frankenphp/archive/refs/tags/v${FRANKENPHP_VERSION}.tar.gz"
-      ${CUSTOM_URLS[@]+"${CUSTOM_URLS[@]}"})
-{
-    echo "php-version: \"${PHP_LINE}\""
-    echo "extensions: \"${EXTENSIONS}\""
-    echo "packages: \"${PACKAGES}\""
-    echo "sapi: \"cli,frankenphp\""
-    echo "clean-build: false"  # $WORK is new for every build
-    echo "build-options:"
-    echo "  enable-zts: true"
-    echo "download-options:"
-    echo "  parallel: 4"
-    echo "  retry: 5"
-    echo "  custom-url:"
-    for entry in "${URLS[@]}"; do
-        echo "    - \"${entry}\""
-    done
-    echo "craft-options:"
-    echo "  doctor: true"
-    echo "  download: true"
-} > craft.yml
-echo ">>> building FrankenPHP ${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+ (${FRANKENPHP_VARIANT})} with PHP ${PHP_TARGET} for ${PLATFORM} with StaticPHP ${SPC_VERSION}"
-sed 's/^/    /' craft.yml
-# The Python PostgreSQL's meson build needs. v3 picks it by reading NuGet's
-# index of python versions through a command whose output it captures, and
-# on the runner that capture came back empty, so every build stopped with
-# "Failed to get Python versions from the nuget index" before compiling.
-# Download it here, pinned, and record it in v3's download cache the way v3
-# would, so v3 takes it as already downloaded.
-PY_WIN_VERSION="3.15.2"
-mkdir -p downloads
-curl -fsSL --retry 3 -o "downloads/python-win-${PY_WIN_VERSION}.zip" \
-    "https://api.nuget.org/v3-flatcontainer/python/${PY_WIN_VERSION}/python.${PY_WIN_VERSION}.nupkg"
-"${PYTHON:?python is required}" - "${PY_WIN_VERSION}" <<'PY'
-import hashlib, json, os, sys, time
-version = sys.argv[1]
-name = f"python-win-{version}.zip"
-path = os.path.join("downloads", ".cache.json")
-cache = json.load(open(path)) if os.path.exists(path) else {}
-with open(os.path.join("downloads", name), "rb") as f:
-    sha1 = hashlib.sha1(f.read()).hexdigest()
-url = f"https://api.nuget.org/v3-flatcontainer/python/{version}/python.{version}.nupkg"
-cache["python-win"] = {
-    "source": None,
-    "binary": {
-        "windows-x86_64": {
-            "lock_type": "binary", "cache_type": "archive", "filename": name,
-            "extract": "{pkg_root_path}/python-win", "hash": sha1, "time": int(time.time()),
-            "version": version, "config": {"url": url, "version": version}, "downloader": "custom",
-        }
-    },
-}
-json.dump(cache, open(path, "w"))
+[[ -n "${PYTHON}" ]] || fail "python is required"
+
+# Short, because Windows builds trip over path lengths (see the NMAKE note in
+# build-php-windows.sh).
+WORK="$(cygpath -u "${SystemDrive:-C:}")/pvf/${PHP_LINE}${FRANKENPHP_VARIANT:+-${FRANKENPHP_VARIANT}}"
+STAGE_DIR="${ROOT_DIR}/.build/${PHP_LINE}-frankenphp-${PLATFORM}"
+rm -rf "${WORK}"
+mkdir -p "${WORK}"
+w() { cygpath -w "$1"; }
+
+# --- PHP: php.net's thread-safe build and devel pack ------------------------
+# From the release feed, verified against the sha256 it carries, for the
+# exact release the wave planned (PV_PHP_VERSION).
+curl -fsSL --retry 3 -o "${WORK}/releases.json" https://windows.php.net/downloads/releases/releases.json
+read -r PHP_VERSION PHP_ZIP PHP_ZIP_SHA256 DEVEL_ZIP DEVEL_SHA256 < <("${PYTHON}" - "$(w "${WORK}/releases.json")" "${PHP_LINE}" <<'PY'
+import json, re, sys
+feed = json.load(open(sys.argv[1]))
+line = feed.get(sys.argv[2]) or {}
+ts = [v for k, v in line.items() if re.fullmatch(r"ts-v[cs]\d+-x64", k) and isinstance(v, dict)]
+if len(ts) != 1:
+    sys.exit(f"the feed has no single thread-safe x64 build of PHP {sys.argv[2]}")
+zip_, devel = ts[0].get("zip") or {}, ts[0].get("devel_pack") or {}
+print(line.get("version", ""), zip_.get("path", ""), zip_.get("sha256", ""),
+      devel.get("path", ""), devel.get("sha256", ""))
 PY
+)
+[[ "${PHP_ZIP_SHA256}" =~ ^[0-9a-f]{64}$ && "${DEVEL_SHA256}" =~ ^[0-9a-f]{64}$ ]] ||
+    fail "the feed publishes no sha256 for ${PHP_ZIP} or ${DEVEL_ZIP}"
+if [[ -n "${PV_PHP_VERSION:-}" && "${PV_PHP_VERSION}" != "${PHP_VERSION}" ]]; then
+    fail "the wave planned PHP ${PV_PHP_VERSION}, but php.net's feed has ${PHP_VERSION}"
+fi
+BASE="https://downloads.php.net/~windows/releases"
+cached_download "${BASE}/${PHP_ZIP}" "${WORK}/php.zip" "${PHP_ZIP_SHA256}" || fail "could not fetch ${PHP_ZIP}"
+cached_download "${BASE}/${DEVEL_ZIP}" "${WORK}/devel.zip" "${DEVEL_SHA256}" || fail "could not fetch ${DEVEL_ZIP}"
+OUT="${WORK}/out"
+mkdir -p "${OUT}" "${WORK}/devel"
+unzip -q "${WORK}/php.zip" -d "${OUT}"
+unzip -q "${WORK}/devel.zip" -d "${WORK}/devel"
+DEVEL="$(find "${WORK}/devel" -mindepth 1 -maxdepth 1 -type d | head -1)"
+[[ -f "${OUT}/php8ts.dll" && -d "${DEVEL}/include" ]] || fail "${PHP_ZIP} or ${DEVEL_ZIP} is not laid out as expected"
 
-# From PowerShell, with Windows' own System32 first on PATH as on any
-# Windows machine, so v3 gets the curl.exe and bsdtar it expects rather than
-# Git's MinGW ones.
-pwsh -NoProfile -NonInteractive -Command "\$ErrorActionPreference = 'Stop'; \$env:PATH = \"\$env:SystemRoot\\System32;\$env:PATH\"; & php .\\spc-src\\bin\\spc doctor --auto-fix; if (\$LASTEXITCODE) { exit \$LASTEXITCODE }; & php .\\spc-src\\bin\\spc craft craft.yml; exit \$LASTEXITCODE"
+LLVM="/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/bin"
+[[ -x "${LLVM}/clang.exe" ]] || fail "Visual Studio's Clang is not at ${LLVM}"
+# Visual Studio 2026 (vs18) packs ship the CLI objects inside php8embed.lib
+# as link-time-codegen bitcode, which lld cannot read and whose index claims
+# CRT symbols. FrankenPHP needs only php_embed.obj from it; drop the rest, as
+# upstream does.
+EMBED_LIB="$(find "${OUT}" "${DEVEL}" -iname php8embed.lib | head -1)"
+[[ -n "${EMBED_LIB}" ]] || fail "no php8embed.lib in ${PHP_ZIP} or ${DEVEL_ZIP}"
+members="$("${LLVM}/llvm-ar.exe" t "$(w "${EMBED_LIB}")" | tr -d '\r' | grep -E '\\sapi\\cli\\.*\.obj$' || true)"
+if [[ -n "${members}" ]]; then
+    mapfile -t member_list <<<"${members}"
+    "${LLVM}/llvm-ar.exe" d "$(w "${EMBED_LIB}")" "${member_list[@]}"
+fi
 
-PHP_BIN="${WORK}/buildroot/bin/php.exe"
-FRANKENPHP_BIN="${WORK}/buildroot/bin/frankenphp.exe"
-[[ -f "${FRANKENPHP_BIN}" ]] || { echo "error: spc produced no frankenphp.exe" >&2; exit 1; }
-PHP_VERSION="$("${PHP_BIN}" -r 'echo PHP_VERSION;' | tr -d '\r')"
-[[ "${PHP_TARGET}" != *.*.* || "${PHP_VERSION}" == "${PHP_TARGET}" ]] ||
-    { echo "error: asked for PHP ${PHP_TARGET} but built ${PHP_VERSION}" >&2; exit 1; }
+# --- FrankenPHP source and its native dependencies --------------------------
+curl -fsSL --retry 3 -o "${WORK}/frankenphp.tar.gz" \
+    "https://github.com/php/frankenphp/archive/refs/tags/v${FRANKENPHP_VERSION}.tar.gz"
+mkdir -p "${WORK}/frankenphp"
+tar -xzf "${WORK}/frankenphp.tar.gz" -C "${WORK}/frankenphp" --strip-components 1
+SRC="${WORK}/frankenphp"
 
-# --- Package --------------------------------------------------------------
+# vcpkg at the baseline FrankenPHP pins: the runner's copy lags behind it.
+baseline="$("${PYTHON}" -c 'import json,sys; print(json.load(open(sys.argv[1]))["builtin-baseline"])' "$(w "${SRC}/vcpkg.json")")"
+VCPKG_ROOT_U="$(cygpath -u "${VCPKG_INSTALLATION_ROOT:?the runner has no vcpkg}")"
+git -C "${VCPKG_ROOT_U}" fetch --quiet origin "${baseline}"
+git -C "${VCPKG_ROOT_U}" checkout --quiet "${baseline}"
+(cd "${VCPKG_ROOT_U}" && cmd //c bootstrap-vcpkg.bat -disableMetrics >/dev/null)
+(cd "${SRC}" && "${VCPKG_ROOT_U}/vcpkg.exe" install --triplet x64-windows)
+VCPKG_OUT="${SRC}/vcpkg_installed/x64-windows"
+
+WATCHER_TAR="x86_64-pc-windows-msvc.tar"
+curl -fsSL --retry 3 -o "${WORK}/${WATCHER_TAR}" \
+    "https://github.com/e-dant/watcher/releases/download/${WATCHER_VERSION}/${WATCHER_TAR}"
+curl -fsSL --retry 3 -o "${WORK}/${WATCHER_TAR}.sha256sum" \
+    "https://github.com/e-dant/watcher/releases/download/${WATCHER_VERSION}/${WATCHER_TAR}.sha256sum"
+[[ "$(sha256sum "${WORK}/${WATCHER_TAR}" | awk '{print $1}')" == "$(awk '{print $1}' "${WORK}/${WATCHER_TAR}.sha256sum")" ]] ||
+    fail "${WATCHER_TAR} does not match its published sha256"
+tar -xf "${WORK}/${WATCHER_TAR}" -C "${WORK}"
+WATCHER="${WORK}/x86_64-pc-windows-msvc"
+
+# --- Caddy modules ----------------------------------------------------------
+# FrankenPHP's Caddy package brings mercure and cbrotli in by build tag; add
+# vulcain, which pv's other builds carry, and opencure for the variant.
+CMD_DIR="${SRC}/caddy/frankenphp"
+{
+    echo "package main"
+    echo
+    echo "import ("
+    echo "	_ \"github.com/dunglas/vulcain/caddy\""
+    if [[ "${FRANKENPHP_VARIANT}" == mercure-redis ]]; then
+        echo "	_ \"github.com/adrum/opencure\""
+    fi
+    echo ")"
+} > "${CMD_DIR}/pv_modules.go"
+vulcain="$(awk '$1 == "github.com/dunglas/vulcain/caddy" {print $2; exit}' "${SRC}/caddy/go.mod")"
+(cd "${CMD_DIR}" && go get "github.com/dunglas/vulcain/caddy@${vulcain:-latest}")
+if [[ "${FRANKENPHP_VARIANT}" == mercure-redis ]]; then
+    (cd "${CMD_DIR}" && go get "github.com/adrum/opencure@${OPENCURE_VERSION}")
+fi
+
+# --- Build ------------------------------------------------------------------
+fw() { w "$1" | tr '\\' '/'; }
+D="$(fw "${DEVEL}")"
+export CGO_ENABLED=1 CC=clang CXX=clang++
+PATH="${LLVM}:$(cygpath -u "${VCPKG_OUT}/bin"):${WATCHER}:${OUT}:${PATH}"
+export PATH
+PKG_CONFIG_PATH="$(w "${VCPKG_OUT}/lib/pkgconfig")"
+export PKG_CONFIG_PATH
+CGO_CFLAGS="-DFRANKENPHP_VERSION=${FRANKENPHP_VERSION} -I$(fw "${VCPKG_OUT}/include") -I$(fw "${WATCHER}") -I${D}/include -I${D}/include/main -I${D}/include/TSRM -I${D}/include/Zend -I${D}/include/ext"
+export CGO_CFLAGS
+CGO_LDFLAGS="-L$(fw "${VCPKG_OUT}/lib") -lbrotlienc -L$(fw "${WATCHER}") -llibwatcher-c -L$(fw "$(dirname "${EMBED_LIB}")") -L$(fw "${OUT}") -L${D}/lib -lphp8ts -lphp8embed"
+export CGO_LDFLAGS
+TAGS="nobadger,nomysql,nopgx,deprecated_topic,deprecated_claim"
+LDFLAGS="-extldflags=-fuse-ld=lld -X 'github.com/caddyserver/caddy/v2.CustomVersion=FrankenPHP v${FRANKENPHP_VERSION} PHP ${PHP_VERSION} Caddy' -X 'github.com/caddyserver/caddy/v2.CustomBinaryName=frankenphp' -X 'github.com/caddyserver/caddy/v2/modules/caddyhttp.ServerHeader=FrankenPHP Caddy'"
+echo ">>> building FrankenPHP ${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+ (${FRANKENPHP_VARIANT})} with PHP ${PHP_VERSION} for ${PLATFORM}"
+(cd "${CMD_DIR}" && go build -tags "${TAGS}" -ldflags "${LDFLAGS}" -o frankenphp.exe .)
+
+# --- Package ----------------------------------------------------------------
+cp "${CMD_DIR}/frankenphp.exe" "${OUT}/"
+cp "${WATCHER}/libwatcher-c.dll" "${OUT}/"
+for dll in brotlienc brotlidec brotlicommon pthreadVC3; do
+    cp "${VCPKG_OUT}/bin/${dll}.dll" "${OUT}/"
+done
+
 ARCHIVE_ROOT="frankenphp-${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+-${FRANKENPHP_VARIANT}}-php${PHP_VERSION}-${PLATFORM}"
 TARBALL="${ARCHIVE_ROOT}.tar.gz"
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/bin"
-cp "${WORK}/buildroot/license"/*.txt "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/"
-cp -R "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses" "${STAGE_DIR}/php-check/licenses"
-cp "${PHP_BIN}" "${STAGE_DIR}/php-check/bin/php.exe"
-cp "${FRANKENPHP_BIN}" "${STAGE_DIR}/${ARCHIVE_ROOT}/frankenphp.exe"
-cp "${WORK}/source/frankenphp/LICENSE" "${STAGE_DIR}/${ARCHIVE_ROOT}/LICENSE"
-cat > "${STAGE_DIR}/${ARCHIVE_ROOT}/README.txt" <<EOF
+mkdir -p "${STAGE_DIR}"
+cp -R "${OUT}" "${STAGE_DIR}/${ARCHIVE_ROOT}"
+mkdir -p "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses"
+cp "${SRC}/LICENSE" "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/frankenphp-LICENSE.txt"
+cat > "${STAGE_DIR}/${ARCHIVE_ROOT}/README-pv.txt" <<EOF
 FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built by pv.
 
-A single static frankenphp.exe: FrankenPHP's Caddy with the mercure, vulcain
-and cbrotli modules, linked against a thread-safe PHP. Windows on Arm runs it
-under x64 emulation.
+frankenphp.exe, built the way upstream FrankenPHP builds its Windows release,
+beside php.net's thread-safe PHP ${PHP_VERSION} (${PHP_ZIP}, sha256
+${PHP_ZIP_SHA256}) and the DLLs it loads: brotli and pthreads from vcpkg,
+and libwatcher-c. Caddy modules: mercure, vulcain and cbrotli. Windows on Arm
+runs it under x64 emulation.
 
-LICENSE is FrankenPHP's. licenses/ holds PHP's and every statically linked
-library's. Built from https://github.com/adrum/pv/tree/main/build.
+php.net's license is license.txt; FrankenPHP's is licenses/. Built from
+https://github.com/adrum/pv/tree/main/build.
 EOF
 if [[ "${FRANKENPHP_VARIANT}" == mercure-redis ]]; then
     curl -fsSL --retry 3 -o "${STAGE_DIR}/${ARCHIVE_ROOT}/licenses/opencure-LICENSE.txt" \
         "https://raw.githubusercontent.com/adrum/opencure/${OPENCURE_VERSION}/LICENSE"
-    cat >> "${STAGE_DIR}/${ARCHIVE_ROOT}/README.txt" <<EOF
+    cat >> "${STAGE_DIR}/${ARCHIVE_ROOT}/README-pv.txt" <<EOF
 
 This is the mercure-redis variant: it also includes opencure ${OPENCURE_VERSION}, a
 Redis Streams transport for the Mercure hub (Caddy module
@@ -200,5 +213,5 @@ fi
 mkdir -p "${DIST_DIR}"
 tar -czf "${DIST_DIR}/${TARBALL}" -C "${STAGE_DIR}" "${ARCHIVE_ROOT}"
 (cd "${DIST_DIR}" && echo "$(sha256sum "${TARBALL}" | awk '{print $1}')  ${TARBALL}" > "${TARBALL}.sha256")
-echo "pv build $(date -u +%Y-%m-%d)" > "${DIST_DIR}/${TARBALL}.build"
+echo "pv build $(date -u +%Y-%m-%d), with php.net build ${PHP_ZIP%.zip}" > "${DIST_DIR}/${TARBALL}.build"
 echo ">>> packaged ${TARBALL}"
