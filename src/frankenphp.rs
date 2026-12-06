@@ -224,10 +224,10 @@ fn place_folder(version: &Version, staging: &std::path::Path, file: &str) -> Res
             "{file} does not contain frankenphp\\frankenphp.exe — it is not a pv FrankenPHP build for Windows"
         );
     }
-    let ini = folder.join("php-frankenphp.ini");
+    let ini = folder.join("php.ini");
     let prefix = paths::version_dir(&version.to_string())?;
     let body = std::fs::read_to_string(&ini)
-        .with_context(|| format!("{file} has no frankenphp\\php-frankenphp.ini"))?;
+        .with_context(|| format!("{file} has no frankenphp\\php.ini"))?;
     std::fs::write(
         &ini,
         body.replace(installs::PREFIX_PLACEHOLDER, &prefix.to_string_lossy()),

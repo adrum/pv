@@ -231,9 +231,10 @@ done
 
 # The extensions the runtime's etc\php.ini enables (package-php-windows.sh),
 # as php.net's thread-safe DLLs, less FFI, which no pv FrankenPHP carries.
-# PHP finds this file beside frankenphp.exe, or through PHPRC, which pv sets
-# when it runs FrankenPHP; pv replaces the placeholder with the version's
-# directory when it installs it.
+# Named php.ini because both of FrankenPHP's SAPIs fall back to it beside
+# frankenphp.exe: php-server (frankenphp) after php-frankenphp.ini, php-cli
+# (cli) after php-cli.ini. pv also points PHPRC at it when it runs FrankenPHP,
+# and replaces the placeholder with the version's directory on install.
 WANTED="bz2 curl fileinfo ftp gd gettext gmp intl ldap mbstring exif mysqli openssl pdo_mysql pdo_pgsql pdo_sqlite pgsql shmop soap sockets sodium sqlite3 sysvshm tidy xsl zip"
 ENABLED=()
 for ext in ${WANTED}; do
@@ -257,7 +258,7 @@ EOF
         echo "extension=${ext}"
     done
     [[ -f "${FP_DIR}/ext/php_opcache.dll" ]] && echo "zend_extension=opcache"
-} > "${FP_DIR}/php-frankenphp.ini"
+} > "${FP_DIR}/php.ini"
 
 cat > "${FP_DIR}/README-pv.txt" <<EOF
 FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built by pv.
@@ -268,8 +269,8 @@ ${PHP_ZIP_SHA256}), its extensions in ext\\, and the DLLs it loads: brotli
 and pthreads from vcpkg, and libwatcher-c. Caddy modules: mercure, vulcain
 and cbrotli. Windows on Arm runs it under x64 emulation.
 
-php-frankenphp.ini is the php.ini FrankenPHP reads. Licenses are in
-licenses\\. Built from https://github.com/adrum/pv/tree/main/build.
+php.ini, beside frankenphp.exe, is the php.ini FrankenPHP reads. Licenses
+are in licenses\\. Built from https://github.com/adrum/pv/tree/main/build.
 EOF
 if [[ "${FRANKENPHP_VARIANT}" == mercure-redis ]]; then
     curl -fsSL --retry 3 -o "${FP_DIR}/licenses/opencure-LICENSE.txt" \
@@ -285,24 +286,24 @@ EOF
 fi
 
 # Verify as pv runs it: PHPRC at the ini, its placeholder filled in.
-VERIFY_INI="${WORK}/php-frankenphp.ini"
+VERIFY_INI="${WORK}/php.ini"
 sed "s|@PV_PREFIX@\\\\frankenphp|$(w "${FP_DIR}" | sed 's/\\/\\\\/g')|" \
-    "${FP_DIR}/php-frankenphp.ini" > "${VERIFY_INI}"
+    "${FP_DIR}/php.ini" > "${VERIFY_INI}"
 PHPRC="$(w "${VERIFY_INI}")"
 export PHPRC
 # php-cli takes a script or -r, nothing else (no -m).
 if ! loaded="$("${FP_DIR}/frankenphp.exe" php-cli -r 'echo implode("\n", get_loaded_extensions());' 2>&1 | tr -d '\r')"; then
     sed 's/^/  /' <<<"${loaded}" >&2
-    fail "frankenphp php-cli does not run with php-frankenphp.ini"
+    fail "frankenphp php-cli does not run with php.ini"
 fi
 if grep -qiE 'warning|unable to load|error' <<<"${loaded}"; then
     sed 's/^/  /' <<<"${loaded}" >&2
-    fail "an extension in php-frankenphp.ini does not load"
+    fail "an extension in php.ini does not load"
 fi
 for ext in "${ENABLED[@]}"; do
-    grep -qix "${ext}" <<<"${loaded}" || fail "php-frankenphp.ini enables ${ext} but it is not loaded"
+    grep -qix "${ext}" <<<"${loaded}" || fail "php.ini enables ${ext} but it is not loaded"
 done
-echo ">>> php-frankenphp.ini loads ${#ENABLED[@]} extensions"
+echo ">>> php.ini loads ${#ENABLED[@]} extensions"
 
 "${SCRIPT_DIR}/verify-frankenphp.sh" "${FP_DIR}/frankenphp.exe" \
     "${FRANKENPHP_VERSION}" "${PHP_VERSION}" "${FRANKENPHP_VARIANT}"

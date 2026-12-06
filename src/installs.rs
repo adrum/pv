@@ -215,7 +215,7 @@ pub fn frankenphp_dir(version: &Version) -> Result<PathBuf> {
 /// The php.ini FrankenPHP reads on Windows, in place of `etc\php.ini`, whose
 /// extensions are the non-thread-safe ones.
 pub fn frankenphp_ini(version: &Version) -> Result<PathBuf> {
-    Ok(frankenphp_dir(version)?.join("php-frankenphp.ini"))
+    Ok(frankenphp_dir(version)?.join("php.ini"))
 }
 
 /// Commands an installed version actually provides.
