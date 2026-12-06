@@ -91,8 +91,20 @@ unzip -q "${WORK}/devel.zip" -d "${WORK}/devel"
 DEVEL="$(find "${WORK}/devel" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [[ -f "${OUT}/php8ts.dll" && -d "${DEVEL}/include" ]] || fail "${PHP_ZIP} or ${DEVEL_ZIP} is not laid out as expected"
 
-LLVM="/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/Llvm/bin"
-[[ -x "${LLVM}/clang.exe" ]] || fail "Visual Studio's Clang is not at ${LLVM}"
+# Clang, as upstream builds with it: Visual Studio's 64-bit LLVM, wherever
+# vswhere says this runner's Visual Studio is, or the standalone LLVM.
+LLVM=""
+VSWHERE="/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe"
+if [[ -x "${VSWHERE}" ]]; then
+    found="$("${VSWHERE}" -latest -products '*' -find 'VC\Tools\Llvm\x64\bin\clang.exe' 2>/dev/null | tr -d '\r' | head -1)"
+    [[ -n "${found}" ]] && LLVM="$(dirname "$(cygpath -u "${found}")")"
+fi
+if [[ -z "${LLVM}" && -x "/c/Program Files/LLVM/bin/clang.exe" ]]; then
+    LLVM="/c/Program Files/LLVM/bin"
+fi
+[[ -n "${LLVM}" && -x "${LLVM}/clang.exe" && -x "${LLVM}/llvm-ar.exe" ]] ||
+    fail "no Clang on this runner: neither Visual Studio's LLVM component nor C:\\Program Files\\LLVM"
+echo ">>> clang: $(w "${LLVM}/clang.exe")"
 # Visual Studio 2026 (vs18) packs ship the CLI objects inside php8embed.lib
 # as link-time-codegen bitcode, which lld cannot read and whose index claims
 # CRT symbols. FrankenPHP needs only php_embed.obj from it; drop the rest, as
