@@ -362,6 +362,16 @@ build_with_spc3() {
     if [[ "${PLATFORM}" == darwin-* && -n "${SHARED_EXTENSIONS}" ]]; then
         export SPC_DEFAULT_LDFLAGS="-Wl,-dead_strip -Wl,-export_dynamic"
     fi
+    # v3 patches 7.4, 8.0 and 8.1 with its own copy of a fix Debian's
+    # backport series also carries; the post-extract hook takes v3's out
+    # first (build/spc3/, from v3 3.0.0, so it matches what v3 applied).
+    case "${PHP_LINE}" in
+        7.4|8.0|8.1)
+            if [[ -n "${PV_BACKPORTS:-}" ]]; then
+                export PV_SPC3_REVERT="${SCRIPT_DIR}/spc3/php2shell_${PHP_LINE//./}.patch"
+            fi
+            ;;
+    esac
     # The exact release, never "newest in the line".
     if [[ "${PHP_TARGET}" == *.*.* ]]; then
         urls+=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz")

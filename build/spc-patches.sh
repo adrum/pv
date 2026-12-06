@@ -861,6 +861,19 @@ apply_debian_backports() {
     local root="${SPC_DIR}/source/php-src"
     local marker="${root}/.pv-backports"
     : > "${marker}"
+    # StaticPHP v3 applies its own minimal fix for CVE-2026-109618/109619 to
+    # 7.4, 8.0 and 8.1 before this runs. Debian's series carries its own
+    # version of that fix, at its place in the series, and the patches before
+    # it expect the tree without it (0056 failed on main/rfc1867.c). Take
+    # v3's out first; Debian's series puts the fix back.
+    if [[ -n "${PV_SPC3_REVERT:-}" ]]; then
+        if ! (cd "${root}" && patch -p1 -R -f -s --dry-run < "${PV_SPC3_REVERT}" >/dev/null 2>&1); then
+            echo "error: could not take StaticPHP v3's $(basename "${PV_SPC3_REVERT}") back out of php-src" >&2
+            return 1
+        fi
+        (cd "${root}" && patch -p1 -R -f -s --no-backup-if-mismatch < "${PV_SPC3_REVERT}" >/dev/null)
+        echo ">>> took StaticPHP v3's $(basename "${PV_SPC3_REVERT}") out, for Debian's series to apply its own"
+    fi
     local p name applied=0 relaxed=0 present=0
     while IFS= read -r p; do
         p="${p%$'\r'}"
