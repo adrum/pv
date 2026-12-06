@@ -291,6 +291,16 @@ PY
             grep -q 'secur32.lib' "${WORK}/source/php-src/ext/mongodb/config.w32" ||
                 fail "could not link mongodb against secur32.lib"
         fi
+        # igbinary 3.2.16 includes ext/standard/php_smart_string.h, which PHP
+        # 8.5 removed; 3.2.17 includes Zend/zend_smart_string.h from PHP 7.2
+        # on, as every line pv builds is. php.net's x64 DLLs are 3.2.16, so
+        # take that one release and make the same one-line change.
+        if [[ "${s_ext}" == "igbinary" ]]; then
+            sed -i 's|#include "ext/standard/php_smart_string.h"|#include "Zend/zend_smart_string.h"|' \
+                "${WORK}/source/php-src/ext/igbinary/src/php7/php_igbinary.h"
+            ! grep -q 'php_smart_string.h' "${WORK}/source/php-src/ext/igbinary/src/php7/php_igbinary.h" ||
+                fail "could not point igbinary at Zend/zend_smart_string.h"
+        fi
         case "${s_ext}" in
             ssh2)  PECL_CONFIGURE+=' "--with-ssh2=shared"' ;;
             # The serializer redis can use, built just before it.
