@@ -21,19 +21,20 @@ fail() { echo "verify: $*" >&2; exit 1; }
 
 # --- Versions -------------------------------------------------------------
 # Consumers label and pick builds by these, so both versions must be there.
-version="$("${BIN}" version)" || fail "frankenphp version does not run"
+# tr -d '\r': a Windows build answers in CRLF.
+version="$("${BIN}" version | tr -d '\r')" || fail "frankenphp version does not run"
 echo "verify: ${version}"
 [[ "${version}" == *"FrankenPHP v${FRANKENPHP_VERSION} PHP ${PHP_VERSION} "* ]] ||
     fail "frankenphp version does not report FrankenPHP v${FRANKENPHP_VERSION} and PHP ${PHP_VERSION}"
 "${BIN}" build-info >/dev/null || fail "frankenphp build-info does not run"
 
-embedded="$("${BIN}" php-cli -r 'echo PHP_VERSION, " ", PHP_ZTS;')" ||
+embedded="$("${BIN}" php-cli -r 'echo PHP_VERSION, " ", PHP_ZTS;' | tr -d '\r')" ||
     fail "frankenphp php-cli does not run"
 [[ "${embedded}" == "${PHP_VERSION} 1" ]] ||
     fail "the embedded PHP is '${embedded}', expected '${PHP_VERSION} 1' (thread-safe)"
 
 # --- Caddy modules --------------------------------------------------------
-modules="$("${BIN}" list-modules)"
+modules="$("${BIN}" list-modules | tr -d '\r')"
 for module in frankenphp http.handlers.php http.handlers.mercure http.handlers.vulcain \
               http.encoders.br caddy.listeners.proxy_protocol; do
     grep -qx "${module}" <<<"${modules}" || fail "missing Caddy module ${module}"
@@ -46,7 +47,7 @@ case "${VARIANT}" in
         ;;
     *) fail "unknown variant ${VARIANT}" ;;
 esac
-mercure="$("${BIN}" build-info | awk '$2 == "github.com/dunglas/mercure" {print $3; exit}')"
+mercure="$("${BIN}" build-info | tr -d '\r' | awk '$2 == "github.com/dunglas/mercure" {print $3; exit}')"
 echo "verify: modules ok (mercure ${mercure:-unknown})"
 
 # --- Linkage --------------------------------------------------------------
