@@ -378,6 +378,25 @@ build_with_spc3() {
             openssl_url="https://github.com/openssl/openssl/releases/download/openssl-3.5.10/openssl-3.5.10.tar.gz"
             ;;
     esac
+    # Before 8.4, ext/pgsql and ext/pdo_pgsql find libpq's functions with
+    # link tests against -lpq alone, and a static libpq also needs
+    # libpgcommon and libpgport, so every test fails. v3 rewrites only the
+    # PQlibVersion test; 7.4 stopped at its PQprepare test, and 8.0 to 8.3
+    # quietly lost the features behind the rest (multibyte support, 64-bit
+    # large objects). The functions are there, so tell configure: a cached
+    # "yes" runs each test's found-action, defines included.
+    if [[ "$(printf '%s\n8.4\n' "${PHP_LINE}" | sort -V | head -1)" != "8.4" ]]; then
+        local fn
+        for fn in PQlibVersion PQclientEncoding PQcmdTuples PQescapeByteaConn PQescapeLiteral \
+                  PQescapeString PQescapeStringConn PQexecParams PQexecPrepared PQfreemem PQftable \
+                  PQgetCopyData PQoidValue PQparameterStatus PQprepare PQprotocolVersion \
+                  PQputCopyData PQresultErrorField PQsendPrepare PQsendQueryParams \
+                  PQsendQueryPrepared PQsetErrorVerbosity PQsetnonblocking PQtransactionStatus \
+                  PQunescapeBytea lo_create lo_import_with_oid lo_truncate lo_truncate64 \
+                  pg_encoding_to_char; do
+            export "ac_cv_lib_pq_${fn}=yes"
+        done
+    fi
     # The exact release, never "newest in the line".
     if [[ "${PHP_TARGET}" == *.*.* ]]; then
         urls+=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz")
