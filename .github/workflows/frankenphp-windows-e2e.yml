@@ -88,7 +88,7 @@ jobs:
           probe='echo php_ini_loaded_file(), "|", ini_get("extension_dir"), "|", implode(",", array_filter(["intl","mbstring","openssl","pdo_pgsql","curl"], "extension_loaded"));'
           via_pv="$("$pv" run frankenphp php-cli -r "$probe" | tr -d '\r')"
           echo "pv run: $via_pv"
-          [[ "$via_pv" == *'\frankenphp\php-frankenphp.ini|'*'\frankenphp\ext|intl,mbstring,openssl,pdo_pgsql,curl' ]]
+          [[ "$via_pv" == *'\frankenphp\php.ini|'*'\frankenphp\ext|intl,mbstring,openssl,pdo_pgsql,curl' ]]
           # As Butler runs it: the exe directly, no PHPRC.
           direct="$(env -u PHPRC -u PHP_INI_SCAN_DIR "$which_fp" php-cli -r "$probe" | tr -d '\r')"
           echo "direct: $direct"
@@ -100,6 +100,13 @@ jobs:
           echo "served: $body"
           taskkill //F //IM frankenphp.exe || true
           [[ "$body" == "pv-8.4.28-intl" ]] || { cat server.log; exit 1; }
+          # php-server as Butler runs it: the exe directly, no PHPRC.
+          env -u PHPRC -u PHP_INI_SCAN_DIR "$which_fp" php-server --listen 127.0.0.1:18081 --root "$work" > direct.log 2>&1 &
+          body=""
+          for _ in $(seq 1 30); do body="$(curl -fsS http://127.0.0.1:18081/ 2>/dev/null || true)"; [[ -n "$body" ]] && break; sleep 1; done
+          echo "served directly: $body"
+          taskkill //F //IM frankenphp.exe || true
+          [[ "$body" == "pv-8.4.28-intl" ]] || { cat direct.log; exit 1; }
           "$pv" doctor || true
           # A reinstall keeps it.
           "$pv" install 8.4 --force
