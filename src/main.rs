@@ -719,13 +719,27 @@ fn cmd_run(command: &str, args: &[String]) -> Result<ExitCode> {
     // defaults real; without it the artifact carries a config file that is
     // never read. PHP_INI_SCAN_DIR gives extensions you build yourself a
     // place to be enabled from.
-    let ini = installs::ini_path(&resolution.version)?;
-    if ini.is_file() {
-        process.env("PHPRC", &ini);
-    }
-    let conf_dir = installs::conf_dir(&resolution.version)?;
-    if conf_dir.is_dir() {
-        process.env("PHP_INI_SCAN_DIR", &conf_dir);
+    //
+    // Windows FrankenPHP is the exception: its PHP is thread-safe, and the
+    // extensions etc\php.ini and conf.d load are not, so it gets its own ini.
+    let own_frankenphp = installs::FRANKENPHP_IN_OWN_DIR
+        && !located.from_path
+        && !located.phar
+        && located.path == installs::binary_path(&resolution.version, "frankenphp")?;
+    if own_frankenphp {
+        let ini = installs::frankenphp_ini(&resolution.version)?;
+        if ini.is_file() {
+            process.env("PHPRC", &ini);
+        }
+    } else {
+        let ini = installs::ini_path(&resolution.version)?;
+        if ini.is_file() {
+            process.env("PHPRC", &ini);
+        }
+        let conf_dir = installs::conf_dir(&resolution.version)?;
+        if conf_dir.is_dir() {
+            process.env("PHP_INI_SCAN_DIR", &conf_dir);
+        }
     }
 
     hand_over(process).with_context(|| format!("could not run {}", located.path.display()))

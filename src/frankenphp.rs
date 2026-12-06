@@ -8,7 +8,8 @@
 //! `.php-version` all treat it the way they treat `php-fpm`.
 //!
 //! The binary goes in `bin/`; its LICENSE, README and third-party licenses in
-//! `share/frankenphp/`.
+//! `share/frankenphp/`. On Windows it is a folder, `frankenphp\`, with the
+//! thread-safe PHP DLLs and extensions it needs and its own php.ini.
 
 use anyhow::{Context, Result, bail};
 
@@ -160,26 +161,13 @@ pub fn install(
     let staging = paths::versions_dir()?.join(format!(".{version}.frankenphp.incoming"));
     let _ = std::fs::remove_dir_all(&staging);
     archive::extract_stripped(&cached, &staging)?;
-    let exe = platform::exe("frankenphp");
-    if !staging.join(&exe).is_file() {
-        let _ = std::fs::remove_dir_all(&staging);
-        bail!(
-            "{} does not contain a frankenphp binary — it is not a pv FrankenPHP build",
-            artifact.file
-        );
-    }
-
-    // The documents first, the binary last: until bin/frankenphp exists,
-    // nothing treats this version as having FrankenPHP.
-    let share = paths::version_dir(&version.to_string())?
-        .join("share")
-        .join("frankenphp");
-    let _ = std::fs::remove_dir_all(&share);
-    paths::ensure_dir(share.parent().expect("share has a parent"))?;
-    std::fs::rename(staging.join(&exe), &binary)
-        .with_context(|| format!("could not install {}", binary.display()))?;
-    std::fs::rename(&staging, &share)
-        .with_context(|| format!("could not install {}", share.display()))?;
+    let placed = if installs::FRANKENPHP_IN_OWN_DIR {
+        place_folder(version, &staging, &artifact.file)
+    } else {
+        place_binary(version, &staging, &binary, &artifact.file)
+    };
+    let _ = std::fs::remove_dir_all(&staging);
+    placed?;
 
     record.frankenphp = Some(FrankenphpRecord {
         version: frankenphp.clone(),
@@ -199,6 +187,58 @@ pub fn install(
         variant: variant.map(str::to_string),
         changed: true,
     })
+}
+
+/// Unix: the one static binary into `bin/`, its documents into
+/// `share/frankenphp/`.
+fn place_binary(
+    version: &Version,
+    staging: &std::path::Path,
+    binary: &std::path::Path,
+    file: &str,
+) -> Result<()> {
+    let exe = platform::exe("frankenphp");
+    if !staging.join(&exe).is_file() {
+        bail!("{file} does not contain a frankenphp binary — it is not a pv FrankenPHP build");
+    }
+    // The documents first, the binary last: until bin/frankenphp exists,
+    // nothing treats this version as having FrankenPHP.
+    let share = paths::version_dir(&version.to_string())?
+        .join("share")
+        .join("frankenphp");
+    let _ = std::fs::remove_dir_all(&share);
+    paths::ensure_dir(share.parent().expect("share has a parent"))?;
+    std::fs::rename(staging.join(&exe), binary)
+        .with_context(|| format!("could not install {}", binary.display()))?;
+    std::fs::rename(staging, &share)
+        .with_context(|| format!("could not install {}", share.display()))?;
+    Ok(())
+}
+
+/// Windows: the tarball's `frankenphp\` folder becomes the version's, with
+/// its ini pointed at where it landed. See `installs::FRANKENPHP_IN_OWN_DIR`.
+fn place_folder(version: &Version, staging: &std::path::Path, file: &str) -> Result<()> {
+    let folder = staging.join("frankenphp");
+    if !folder.join(platform::exe("frankenphp")).is_file() {
+        bail!(
+            "{file} does not contain frankenphp\\frankenphp.exe — it is not a pv FrankenPHP build for Windows"
+        );
+    }
+    let ini = folder.join("php-frankenphp.ini");
+    let prefix = paths::version_dir(&version.to_string())?;
+    let body = std::fs::read_to_string(&ini)
+        .with_context(|| format!("{file} has no frankenphp\\php-frankenphp.ini"))?;
+    std::fs::write(
+        &ini,
+        body.replace(installs::PREFIX_PLACEHOLDER, &prefix.to_string_lossy()),
+    )
+    .with_context(|| format!("could not write {}", ini.display()))?;
+
+    let target = installs::frankenphp_dir(version)?;
+    let _ = std::fs::remove_dir_all(&target);
+    std::fs::rename(&folder, &target)
+        .with_context(|| format!("could not install {}", target.display()))?;
+    Ok(())
 }
 
 #[cfg(test)]

@@ -110,7 +110,7 @@ pub fn rewrite_prefix(version: &Version) -> Result<()> {
 pub fn hash_tree(version: &Version) -> Result<BTreeMap<String, String>> {
     let root = paths::version_dir(&version.to_string())?;
     let mut hashes = BTreeMap::new();
-    for directory in ["bin", "lib"] {
+    for directory in ["bin", "lib", "frankenphp"] {
         let Ok(entries) = std::fs::read_dir(root.join(directory)) else {
             continue;
         };
@@ -122,6 +122,10 @@ pub fn hash_tree(version: &Version) -> Result<BTreeMap<String, String>> {
             let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
                 continue;
             };
+            // Like etc/php.ini, FrankenPHP's ini is meant to be edited.
+            if directory == "frankenphp" && name.ends_with(".ini") {
+                continue;
+            }
             hashes.insert(format!("{directory}/{name}"), net::sha256_file(&path)?);
         }
     }
@@ -188,9 +192,30 @@ pub fn bin_dir(version: &Version) -> Result<PathBuf> {
 
 /// Path to a command inside an installed version, whether or not it exists.
 pub fn binary_path(version: &Version, command: &str) -> Result<PathBuf> {
+    if command == "frankenphp" && FRANKENPHP_IN_OWN_DIR {
+        return Ok(frankenphp_dir(version)?.join(platform::exe(command)));
+    }
     Ok(paths::version_dir(&version.to_string())?
         .join("bin")
         .join(platform::exe(command)))
+}
+
+/// On Windows, FrankenPHP is a folder of its own, `frankenphp\` in the
+/// version: frankenphp.exe has to sit beside the thread-safe php8ts.dll, its
+/// DLLs and its own `ext\`, none of which can share `bin\`, which holds the
+/// non-thread-safe PHP (and on Windows on Arm, arm64 DLLs the x64 FrankenPHP
+/// cannot load). Elsewhere it is one static binary in `bin/`.
+pub const FRANKENPHP_IN_OWN_DIR: bool = cfg!(windows);
+
+/// The version's FrankenPHP folder (Windows).
+pub fn frankenphp_dir(version: &Version) -> Result<PathBuf> {
+    Ok(paths::version_dir(&version.to_string())?.join("frankenphp"))
+}
+
+/// The php.ini FrankenPHP reads on Windows, in place of `etc\php.ini`, whose
+/// extensions are the non-thread-safe ones.
+pub fn frankenphp_ini(version: &Version) -> Result<PathBuf> {
+    Ok(frankenphp_dir(version)?.join("php-frankenphp.ini"))
 }
 
 /// Commands an installed version actually provides.
@@ -208,7 +233,11 @@ pub fn commands(version: &Version) -> Result<Vec<String>> {
             platform::command_name(file.to_str()?).map(str::to_string)
         })
         .collect();
+    if FRANKENPHP_IN_OWN_DIR && binary_path(version, "frankenphp")?.is_file() {
+        names.push("frankenphp".to_string());
+    }
     names.sort();
+    names.dedup();
     Ok(names)
 }
 
