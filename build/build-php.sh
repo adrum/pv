@@ -26,6 +26,10 @@ ROOT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # longer builds; those, and every arm64 build, which php.net does not publish,
 # are compiled from source with its builder.
 if [[ "${PLATFORM}" == windows-* ]]; then
+    # FrankenPHP is built with StaticPHP v3, which builds Windows for x64.
+    if [[ -n "${PV_FRANKENPHP_VERSION:-}" ]]; then
+        exec "${SCRIPT_DIR}/build-frankenphp-windows.sh" "${PHP_LINE}" "${PLATFORM}"
+    fi
     if [[ "${PLATFORM}" == "windows-arm64" || -f "${SCRIPT_DIR}/backports/php-${PHP_LINE}.list" ]]; then
         exec "${SCRIPT_DIR}/build-php-windows.sh" "${PHP_LINE}" "${PLATFORM}"
     fi
