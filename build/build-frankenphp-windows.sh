@@ -98,7 +98,7 @@ URLS=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz"
     echo "extensions: \"${EXTENSIONS}\""
     echo "packages: \"${PACKAGES}\""
     echo "sapi: \"cli,frankenphp\""
-    echo "clean-build: true"
+    echo "clean-build: false"  # $WORK is new for every build
     echo "build-options:"
     echo "  enable-zts: true"
     echo "download-options:"
@@ -114,6 +114,38 @@ URLS=("php-src:https://www.php.net/distributions/php-${PHP_TARGET}.tar.gz"
 } > craft.yml
 echo ">>> building FrankenPHP ${FRANKENPHP_VERSION}${FRANKENPHP_VARIANT:+ (${FRANKENPHP_VARIANT})} with PHP ${PHP_TARGET} for ${PLATFORM} with StaticPHP ${SPC_VERSION}"
 sed 's/^/    /' craft.yml
+# The Python PostgreSQL's meson build needs. v3 picks it by reading NuGet's
+# index of python versions through a command whose output it captures, and
+# on the runner that capture came back empty, so every build stopped with
+# "Failed to get Python versions from the nuget index" before compiling.
+# Download it here, pinned, and record it in v3's download cache the way v3
+# would, so v3 takes it as already downloaded.
+PY_WIN_VERSION="3.15.2"
+mkdir -p downloads
+curl -fsSL --retry 3 -o "downloads/python-win-${PY_WIN_VERSION}.zip" \
+    "https://api.nuget.org/v3-flatcontainer/python/${PY_WIN_VERSION}/python.${PY_WIN_VERSION}.nupkg"
+"${PYTHON:?python is required}" - "${PY_WIN_VERSION}" <<'PY'
+import hashlib, json, os, sys, time
+version = sys.argv[1]
+name = f"python-win-{version}.zip"
+path = os.path.join("downloads", ".cache.json")
+cache = json.load(open(path)) if os.path.exists(path) else {}
+with open(os.path.join("downloads", name), "rb") as f:
+    sha1 = hashlib.sha1(f.read()).hexdigest()
+url = f"https://api.nuget.org/v3-flatcontainer/python/{version}/python.{version}.nupkg"
+cache["python-win"] = {
+    "source": None,
+    "binary": {
+        "windows-x86_64": {
+            "lock_type": "binary", "cache_type": "archive", "filename": name,
+            "extract": "{pkg_root_path}/python-win", "hash": sha1, "time": int(time.time()),
+            "version": version, "config": {"url": url, "version": version}, "downloader": "custom",
+        }
+    },
+}
+json.dump(cache, open(path, "w"))
+PY
+
 # From PowerShell, with Windows' own System32 first on PATH as on any
 # Windows machine. From Git Bash, Git's MinGW curl.exe came first, and v3
 # gives commands a socket for stdout, which that curl writes nothing to
