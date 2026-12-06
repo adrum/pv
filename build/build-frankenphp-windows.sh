@@ -290,8 +290,11 @@ sed "s|@PV_PREFIX@\\\\frankenphp|$(w "${FP_DIR}" | sed 's/\\/\\\\/g')|" \
     "${FP_DIR}/php-frankenphp.ini" > "${VERIFY_INI}"
 PHPRC="$(w "${VERIFY_INI}")"
 export PHPRC
-loaded="$("${FP_DIR}/frankenphp.exe" php-cli -m 2>&1 | tr -d '\r')" ||
-    fail "frankenphp php-cli -m does not run with php-frankenphp.ini"
+# php-cli takes a script or -r, nothing else (no -m).
+if ! loaded="$("${FP_DIR}/frankenphp.exe" php-cli -r 'echo implode("\n", get_loaded_extensions());' 2>&1 | tr -d '\r')"; then
+    sed 's/^/  /' <<<"${loaded}" >&2
+    fail "frankenphp php-cli does not run with php-frankenphp.ini"
+fi
 if grep -qiE 'warning|unable to load|error' <<<"${loaded}"; then
     sed 's/^/  /' <<<"${loaded}" >&2
     fail "an extension in php-frankenphp.ini does not load"
