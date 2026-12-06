@@ -25,11 +25,17 @@ jobs:
         # patches go through the post-extract hook, which v3 also runs.
         include:
           - { line: '7.4', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
-          - { line: '8.0', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
-          - { line: '8.1', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '7.4', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
           - { line: '7.4', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
+          - { line: '7.4', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
+          - { line: '8.0', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.0', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
+          - { line: '8.0', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
           - { line: '8.0', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
+          - { line: '8.1', platform: linux-x86_64, runner: ubuntu-22.04, frankenphp: '' }
+          - { line: '8.1', platform: linux-arm64, runner: ubuntu-22.04-arm, frankenphp: '' }
           - { line: '8.1', platform: darwin-arm64, runner: macos-15, frankenphp: '' }
+          - { line: '8.1', platform: darwin-x86_64, runner: macos-15-intel, frankenphp: '' }
     steps:
       - name: Skip unless selected
         env:
@@ -71,5 +77,6 @@ jobs:
             .spc-cache/*/log/
             .spc-cache/*/craft.yml
             .spc-cache/*/buildroot/bin/frankenphp
+            .spc-cache/*/buildroot/bin/php
           include-hidden-files: true
           if-no-files-found: ignore
