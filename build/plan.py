@@ -127,6 +127,18 @@ FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64,wind
 # Variants, each a separate artifact with extra Caddy modules (see
 # build-php.sh). "standard" is the plain build.
 FRANKENPHP_VARIANTS = "standard"
+# php.net built its 8.2 and 8.3 Windows packs with vectorcall as the default
+# calling convention (every php8ts.lib export is decorated, e.g.
+# zend_hash_destroy@@8), which cgo's own C cannot share, so FrankenPHP links
+# only against 8.4 and newer on Windows, as upstream ships it.
+FRANKENPHP_WINDOWS_MIN = (8, 4)
+
+
+def frankenphp_on_windows(line: str) -> bool:
+    major, minor = (int(part) for part in line.split(".")[:2])
+    return (major, minor) >= FRANKENPHP_WINDOWS_MIN
+
+
 FRANKENPHP_RELEASES = "https://api.github.com/repos/php/frankenphp/releases?per_page=20"
 
 # Rebuild everything this often anyway: static-php-cli and php.net fetch
@@ -369,11 +381,14 @@ def main() -> int:
         current_fp = {} if force else published_frankenphp(os.environ["MANIFEST_URL"])
         for variant in franken_variants:
             for platform in franken_platforms:
-                # Windows on Arm installs the x64 build: StaticPHP v3 builds
-                # Windows for x64 only.
+                # Windows on Arm installs the x64 build, which runs under
+                # emulation.
                 if platform not in RUNNERS or platform == "windows-arm64":
                     raise SystemExit(f"FrankenPHP is not built for {platform}")
                 for line in franken_lines:
+                    if platform.startswith("windows-") and not frankenphp_on_windows(line):
+                        print(f"skip  frankenphp {line} {platform}: php.net's pack uses vectorcall", file=sys.stderr)
+                        continue
                     inputs, version = frankenphp_fingerprint(frankenphp, variant, line, platform, upstream)
                     label = f"frankenphp {frankenphp}{'' if variant == 'standard' else ' ' + variant} {line} {platform}"
                     if not force and current_fp.get((variant, version, platform)) == inputs:
