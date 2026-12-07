@@ -119,11 +119,11 @@ WINDOWS_SOURCE_FILES = WINDOWS_PACKAGE_FILES + [
 FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh", "build/build-frankenphp-windows.sh"]
 
 # FrankenPHP builds: PHP lines FrankenPHP supports, on the platforms where
-# spc builds it. windows-x86_64 (build-frankenphp-windows.sh) builds, but is
-# left out by default until pv installs its folder of DLLs: pv 0.4.0 would
-# move frankenphp.exe away from them.
+# spc builds it, and windows-x86_64, which build-frankenphp-windows.sh builds
+# the way upstream does (pv 0.5.0 and newer install it; Windows on Arm runs it
+# under emulation).
 FRANKENPHP_LINES = "8.2,8.3,8.4,8.5,8.6"
-FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64"
+FRANKENPHP_PLATFORMS = "darwin-arm64,darwin-x86_64,linux-arm64,linux-x86_64,windows-x86_64"
 # Variants, each a separate artifact with extra Caddy modules (see
 # build-php.sh). "standard" is the plain build.
 FRANKENPHP_VARIANTS = "standard"
