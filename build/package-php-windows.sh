@@ -414,9 +414,24 @@ ${ORIGIN}
 
 ${ADDED}
 ${PECL_SECTION}
-The build needs the Microsoft Visual C++ Redistributable, as every official
-PHP for Windows does.
+The Microsoft Visual C++ runtime it needs (vcruntime140.dll and the rest of
+Microsoft's redistributable CRT, and vcomp140.dll) is in bin/, deployed
+app-locally as Microsoft's redistribution terms allow, so no Visual C++
+Redistributable has to be installed.
 EOF
+
+# --- Visual C++ runtime -----------------------------------------------------
+# php.net's builds, and everything built for them, import vcruntime140.dll and
+# friends, which a stock Windows lacks: without the Visual C++
+# Redistributable, php.exe exits with 0xC0000135 before it starts. GitHub's
+# runners have it installed, so running php here proves nothing; the import
+# check is what catches it.
+if is_windows_host; then
+    "${PYTHON}" -I "${SCRIPT_DIR}/windows/vcruntime.py" copy "${ARCH}" "$(cygpath -w "${TREE}/bin")"
+    "${PYTHON}" -I "${SCRIPT_DIR}/windows/vcruntime.py" check "$(cygpath -w "${TREE}/bin")" "$(cygpath -w "${TREE}")"
+else
+    echo ">>> note: not a Windows host, so the Visual C++ runtime (from Visual Studio) is NOT in bin/." >&2
+fi
 
 # --- Verify ---------------------------------------------------------------
 # Running the packaged php.exe is the only real proof, and only Windows can.

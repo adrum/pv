@@ -104,6 +104,7 @@ WINDOWS_PACKAGE_FILES = [
     "build/package-php-windows.sh",
     "build/cached-download.sh",
     "build/windows/pecl.lock",
+    "build/windows/vcruntime.py",
     "build/resolve-php-version.py",
 ]
 WINDOWS_SOURCE_FILES = WINDOWS_PACKAGE_FILES + [
@@ -116,7 +117,11 @@ WINDOWS_SOURCE_FILES = WINDOWS_PACKAGE_FILES + [
 ]
 
 # A FrankenPHP build reads everything a runtime build does, plus its verifier.
-FRANKENPHP_FILES = UNIX_FILES + ["build/verify-frankenphp.sh", "build/build-frankenphp-windows.sh"]
+FRANKENPHP_FILES = UNIX_FILES + [
+    "build/verify-frankenphp.sh",
+    "build/build-frankenphp-windows.sh",
+    "build/windows/vcruntime.py",
+]
 
 # FrankenPHP builds: PHP lines FrankenPHP supports, on the platforms where
 # spc builds it, and windows-x86_64, which build-frankenphp-windows.sh builds

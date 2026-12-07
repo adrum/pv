@@ -229,6 +229,12 @@ done
 [[ -f "${FP_DIR}/licenses/license.txt" ]] ||
     fail "${PHP_ZIP} carries no license.txt — refusing to ship a binary distribution without it"
 
+# The Visual C++ runtime beside frankenphp.exe, which a stock Windows lacks:
+# see windows/vcruntime.py. x64 on Windows on Arm too, since it runs this x64
+# build under emulation.
+"${PYTHON}" -I "${SCRIPT_DIR}/windows/vcruntime.py" copy x64 "$(w "${FP_DIR}")"
+"${PYTHON}" -I "${SCRIPT_DIR}/windows/vcruntime.py" check "$(w "${FP_DIR}")"
+
 # The extensions the runtime's etc\php.ini enables (package-php-windows.sh),
 # as php.net's thread-safe DLLs, less FFI, which no pv FrankenPHP carries.
 # Named php.ini because both of FrankenPHP's SAPIs fall back to it beside
@@ -266,7 +272,8 @@ FrankenPHP ${FRANKENPHP_VERSION} with PHP ${PHP_VERSION} for ${PLATFORM}, built 
 frankenphp.exe, built the way upstream FrankenPHP builds its Windows release,
 beside php.net's thread-safe PHP ${PHP_VERSION} (${PHP_ZIP}, sha256
 ${PHP_ZIP_SHA256}), its extensions in ext\\, and the DLLs it loads: brotli
-and pthreads from vcpkg, and libwatcher-c. Caddy modules: mercure, vulcain
+and pthreads from vcpkg, libwatcher-c, and Microsoft's Visual C++ runtime,
+deployed app-locally as its redistribution terms allow. Caddy modules: mercure, vulcain
 and cbrotli. Windows on Arm runs it under x64 emulation.
 
 php.ini, beside frankenphp.exe, is the php.ini FrankenPHP reads. Licenses
