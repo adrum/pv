@@ -17,12 +17,15 @@ Falls back to printing the line unchanged, so a feed outage degrades to
 from __future__ import annotations
 
 import json
+import os
 import sys
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
 FEED = "https://www.php.net/releases/index.php?json&max=20&version={line}"
-MINIMUM_AGE = timedelta(hours=24)
+# PV_SKIP_COOLDOWN=1 waives the wait, for an urgent security release that
+# cannot sit out the day. It is set only by a manual run that asks for it.
+MINIMUM_AGE = timedelta() if os.environ.get("PV_SKIP_COOLDOWN") == "1" else timedelta(hours=24)
 
 
 def released_at(entry: dict) -> datetime | None:

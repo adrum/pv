@@ -41,6 +41,10 @@ on:
         description: 'Rebuild even what is unchanged'
         type: boolean
         default: false
+      skip_cooldown:
+        description: 'Build releases younger than 24 hours, for urgent security fixes'
+        type: boolean
+        default: false
   schedule:
     # Weekly on Saturdays at 06:00 UTC, so a new upstream patch reaches users
     # without anyone asking.
@@ -70,6 +74,7 @@ jobs:
           FRANKENPHP_VARIANTS: ${{ inputs.frankenphp_variants || 'standard' }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           FORCE: ${{ inputs.force || false }}
+          PV_SKIP_COOLDOWN: ${{ inputs.skip_cooldown && '1' || '' }}
           MANIFEST_URL: https://github.com/${{ github.repository }}/releases/download/${{ env.RUNTIMES_TAG }}/manifest.json
         run: python3 build/plan.py >> "$GITHUB_OUTPUT"
 
@@ -136,6 +141,8 @@ jobs:
           # The release the wave was planned for, so the build and the
           # fingerprint recorded for it agree.
           PV_PHP_VERSION: ${{ matrix.version }}
+          # The Windows builds check the release age themselves.
+          PV_SKIP_COOLDOWN: ${{ inputs.skip_cooldown && '1' || '' }}
           # Set for a FrankenPHP build, which packages a frankenphp binary
           # instead of the php/php-fpm runtime.
           PV_FRANKENPHP_VERSION: ${{ matrix.frankenphp }}

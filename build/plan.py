@@ -274,7 +274,8 @@ def frankenphp_version() -> str:
         request.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
     with urllib.request.urlopen(request, timeout=60) as response:
         releases = json.loads(response.read())
-    cutoff = time.time() - 86400
+    # PV_SKIP_COOLDOWN=1 waives the wait, as in resolve-php-version.py.
+    cutoff = time.time() - (0 if os.environ.get("PV_SKIP_COOLDOWN") == "1" else 86400)
     for release in releases:
         tag = release.get("tag_name", "")
         if release.get("draft") or release.get("prerelease") or not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
