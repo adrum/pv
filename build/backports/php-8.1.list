@@ -1,6 +1,6 @@
 # Security backports for PHP 8.1 from Ondřej Surý's Debian packaging:
 # https://salsa.debian.org/php-team/php, branch debian/main/8.1.
-# Reviewed against 8.1.34-15 (commit d6cbe14).
+# Reviewed against 8.1.34-19 (commit d7b32c2).
 #
 # One line per entry in debian/patches/series, in series order:
 #   apply <sha256> <patch>   applied to php-src; the hash must still match
@@ -62,7 +62,7 @@ apply 432d4da9f3dfc991d09facd08cc37bd6910ffd3672c1a853002a62ccda349e43 0052-GHSA
 apply 24910602345c2180053db635c7fc84f2460638e64c161a1f54faf179e85c2d8c 0053-GHSA-wm6j-2649-pv75-mbstring-Fix-null-pointer-derefe.patch
 apply 2a498dba7e3c20afce9d0894e46f2130f98f22be2c87a72394789ac90573a203 0054-GHSA-96wq-48vp-hh57-metaphone-Fix-signed-integer-ove.patch
 apply b835055e4bfa22119df7a8b7942b1aaaa2c279564ea95bc91fe4df69e12ed132 0055-GHSA-w476-322c-wpvm-pdo_firebird-Fix-SQL-injection-v.patch
-apply d6b3889eb495541618dd1d2d7b3618aec7c3fcca5e417aaca00db84a2e1a088d 0056-GHSA-m8rr-4c36-8gq4-Consistently-pass-unsigned-char-.patch
+apply 0ab923d2624e126eed588b2e0b41bdab47703120f38f282ebca3ee17126dbdfb 0056-GHSA-m8rr-4c36-8gq4-Consistently-pass-unsigned-char-.patch
 apply 91615fd58fb0b009c01707a4fdbde8d26e49d2df8e031705225f1ce3f5ce0455 0057-Adjust-credits-for-GHSA-96wq-48vp-hh57.phpt.patch
 apply ad47128fffd377c14f59c4a2405dfef65932290bfcc2e445d02bd25b17f7db84 0058-NEWS-from-8.2.31.patch
 apply 3e356a28b9f737f2e25a3785608d0051ea133115fc5dde5c9d9a2f1f4f98e1fd 0059-ext-openssl-openssl_encrypt-zend-mm-heap-overflow-on.patch
@@ -73,7 +73,7 @@ apply 5829a0f967dd15cc6bb8de1aa9e614fdd87c3377e4a5dd2c183322ba73d053e5 0063-Fix-
 apply f631956f8173ad60df5b454afbc506f833a461745f76cd1edcabba4efdc3c065 0064-Fix-GHSA-vc5h-9ppw-p5f3-phar-circular-symlink-crash.patch
 apply 4915dd5dc54e579cee82a0e73e71d0698ce813912bdc8e41226184c0578c9f80 0065-logtool-changes-from-8.2.patch
 apply 50f964c05bff43bca466d926a883a597b55cad7566ffbde4662f27b27917eded 0066-Fix-GHSA-vvx9-73fr-5jjx-do-not-fall-back-to-CN-if-th.patch
-apply 41500f14ca422ceec60fd25eb97759398e81af8bfed3f3e6a9bb4e96e31add88 0067-Fix-leak-on-double-DatePeriod-__construct-call.patch
+apply 0f1b022b3e13a2ccb13c7d1886135439e36b2ecaf48194a361084e2b5876a4e6 0067-Fix-leak-on-double-DatePeriod-__construct-call.patch
 apply 77eb09a0d6b7228ffaaaea37616c1fca2bf77ea114bad6c05b93a6f971548fba 0068-Fix-GHSA-xr7j-rvgx-xq5p-OOB-read-in-php_openssl_matc.patch
 apply 6c1888fbc4113187916e969d8f8f084cd0d1c4407c3417fef6de76c4b8b77577 0069-NEWS-from-8.2.33.patch
 apply 610fc9b8a717029350beaf47becb830add1e3a80a40167fcb3efa8b2fef7ac9e 0070-Fix-GHSA-r6x9-5r99-36j7-Various-packet-overreads-in-.patch
@@ -131,3 +131,8 @@ apply 162b71db304ca1f47061a4222c84b1aa72704b4c2c1573f214ba81222d6bfb0c 0121-fix-
 apply c7d458a82d2d1fda3cfd6676c39c96a671231d9983080f5768f2d384ac438f13 0122-fix-GH-24046-test-wait-for-the-background-process-th.patch
 apply 7574fa12b3a15f1f14e0a2038f4001dc2e9dea9bb6309dc2e094bb4207000b7a 0123-Add-NEWS-entries-from-8.2.36.patch
 apply 06e54d0afe33add53b361cbfd2edfca2e5c02c70c4893ac2f4264e7579426957 0124-ext-soap-fix-DTD-node-being-matched-as-an-element.patch
+apply 00ee0fb719945d76452f1b6b0d6c2ef28751a41ced358cb659f005add1e94258 0125-ext-soap-fix-DTD-node-being-matched-as-an-element.patch
+apply ebed7cb0aad8923fa0080fb4e94b63fd5d7b18e8e994af9ff43642d1869ec0f0 0126-Ensure-that-type-widening-converges.patch
+apply a0bfe7233ec33b2f3fd0fa3bd2a2034adc1867a2de81c0334a343af08fe9b292 0127-Backport-compatibility-changes-for-OpenSSL-4.0.patch
+apply 72e9fe9aa083570f7b36789eba8b93c4cefb9fcec4bfef4d9b91f04068a8d4fb 0128-Fix-the-SSLv3-guards-for-OpenSSL-4.0.patch
+apply f3ec7eed2960f1915cd6fba3e80b995f393ea63e8ebf8bcbad0dbff7d843620b 0129-Adjust-the-openssl-tests-to-OpenSSL-4.0.patch
