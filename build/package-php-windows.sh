@@ -14,7 +14,7 @@ set -euo pipefail
 # release feed, verified against the sha256 that feed carries, and laid out
 # the way pv expects a version tree to look.
 #
-# It runs anywhere bash, curl, unzip and python do. On Windows it also runs
+# It runs anywhere bash, curl and python do. On Windows it also runs
 # the packaged php.exe, which is the only check that proves the tree works —
 # so that is where CI runs it.
 
