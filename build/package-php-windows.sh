@@ -77,6 +77,18 @@ for candidate in python3 python py; do
 done
 [[ -n "${PYTHON}" ]] || fail "python is required to read the release feed"
 
+# Python's zipfile rather than unzip: the runner's Git Bash does not always
+# have unzip, and a build compiled from source only finds out here, after
+# hours of compiling.
+extract_zip() {
+    local zip="$1" dest="$2"
+    if command -v cygpath >/dev/null 2>&1; then
+        zip="$(cygpath -w "${zip}")"
+        dest="$(cygpath -w "${dest}")"
+    fi
+    "${PYTHON}" -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' "${zip}" "${dest}"
+}
+
 sha256_of() {
     if command -v sha256sum >/dev/null 2>&1; then
         sha256sum "$1" | awk '{print $1}'
@@ -187,7 +199,7 @@ ARCHIVE_ROOT="php-${PHP_VERSION}-${PLATFORM}"
 TARBALL="${ARCHIVE_ROOT}.tar.gz"
 TREE="${STAGE_DIR}/${ARCHIVE_ROOT}"
 mkdir -p "${TREE}/bin" "${TREE}/etc/conf.d" "${TREE}/licenses"
-unzip -q "${STAGE_DIR}/${ZIP_NAME}" -d "${TREE}/bin"
+extract_zip "${STAGE_DIR}/${ZIP_NAME}" "${TREE}/bin"
 [[ -f "${TREE}/bin/php.exe" ]] || fail "${ZIP_NAME} does not contain php.exe"
 
 # The official build ships its extensions as DLLs and loads none of them
@@ -282,7 +294,7 @@ while IFS=$' \t\r' read -r p_ext p_version p_line p_compiler p_arch p_sha256; do
     cached_download "${PECL_FILES}/${p_ext}/${p_version}/${p_zip}" "${STAGE_DIR}/${p_zip}" "${p_sha256}" ||
         fail "could not fetch ${p_zip} matching build/windows/pecl.lock"
     mkdir -p "${STAGE_DIR}/pecl-${p_ext}"
-    unzip -q -o "${STAGE_DIR}/${p_zip}" -d "${STAGE_DIR}/pecl-${p_ext}"
+    extract_zip "${STAGE_DIR}/${p_zip}" "${STAGE_DIR}/pecl-${p_ext}"
     [[ -f "${STAGE_DIR}/pecl-${p_ext}/php_${p_ext}.dll" ]] || fail "${p_zip} has no php_${p_ext}.dll"
     cp "${STAGE_DIR}/pecl-${p_ext}/php_${p_ext}.dll" "${TREE}/bin/ext/"
     # Only the extension, except for imagick: ImageMagick's own DLLs, coder
