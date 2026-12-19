@@ -136,7 +136,7 @@ SSH2_URL=""
 # every line (CUSTOMIZABLE_SOURCES), or the shared download cache would hand
 # one line's override to the next.
 CUSTOM_SOURCES=()
-CUSTOMIZABLE_SOURCES="apcu,igbinary,msgpack,redis,libaom"
+CUSTOMIZABLE_SOURCES="apcu,igbinary,msgpack,redis,mongodb,libaom"
 
 # Sources spc takes from a git branch, pinned to a release instead, as
 # "<spc source>:<tag>:<repo>". spc builds libaom from aom's main branch, so
@@ -185,6 +185,10 @@ case "${PHP_LINE}" in
         # last series that covers this line; 3.4.7 spans 7.4-8.5, so it is the
         # same pin 8.0 uses.
         XDEBUG_URL="https://xdebug.org/files/xdebug-3.4.7.tgz"
+        # mongodb 2.6.0 raised its floor to PHP 8.2 ("Need a PHP version >=
+        # 8.2.0" at configure), and spc resolves the newest release. 2.5.11 is
+        # the last that supports 8.1.
+        CUSTOM_SOURCES+=("mongodb:https://pecl.php.net/get/mongodb-2.5.11.tgz")
         ;;
     8.0)
         strip_ext mongodb
