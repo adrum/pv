@@ -47,7 +47,9 @@ case "${VARIANT}" in
         ;;
     *) fail "unknown variant ${VARIANT}" ;;
 esac
-mercure="$("${BIN}" build-info | tr -d '\r' | awk '$2 == "github.com/dunglas/mercure" {print $3; exit}')"
+# No `exit` in the awk: quitting at the first match closes the pipe while tr is
+# still writing, and pipefail turns that SIGPIPE into a failed build.
+mercure="$("${BIN}" build-info | tr -d '\r' | awk '$2 == "github.com/dunglas/mercure" && !found {print $3; found = 1}')"
 echo "verify: modules ok (mercure ${mercure:-unknown})"
 
 # --- Linkage --------------------------------------------------------------
