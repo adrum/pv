@@ -520,19 +520,46 @@ fn cmd_list(remote: bool, all: bool, format: Format) -> Result<ExitCode> {
         format.emit(
             serde_json::json!({
                 "platform": platform,
-                "available": available.iter().rev().map(|version| serde_json::json!({
-                    "version": version.to_string(),
-                    "installed": installed.contains(version),
-                    "frankenphp": frankenphp_for(version),
-                    "frankenphp_variants": variants_for(version),
-                })).collect::<Vec<_>>(),
+                "available": available.iter().rev().map(|version| {
+                    let artifact = manifest.php_artifact_any(version, &platforms).ok().map(|(_, artifact)| artifact);
+                    let is_installed = installed.contains(version);
+                    serde_json::json!({
+                        "version": version.to_string(),
+                        "installed": is_installed,
+                        // The published build, which tells two builds of one
+                        // version apart; null when the manifest carries none.
+                        "build": artifact.and_then(|artifact| artifact.build.clone()),
+                        // What is on disk, and whether the published build of
+                        // the same version differs from it. `pv install
+                        // <version>` replaces it. Decided as install does, by
+                        // the artifact's sha256, so a record written before
+                        // builds were recorded still answers correctly.
+                        "installed_build": if is_installed { build_of(version) } else { None },
+                        "rebuild_available": is_installed
+                            && artifact.is_some_and(|artifact| {
+                                installs::read_record(version)
+                                    .ok()
+                                    .flatten()
+                                    .is_some_and(|record| record.sha256 != artifact.sha256)
+                            }),
+                        "frankenphp": frankenphp_for(version),
+                        "frankenphp_variants": variants_for(version),
+                    })
+                }).collect::<Vec<_>>(),
             }),
             || {
                 for version in shown.iter().rev() {
-                    let marker = if installed.contains(version) {
-                        " (installed)"
-                    } else {
+                    let marker = if !installed.contains(version) {
                         ""
+                    } else if manifest.php_artifact_any(version, &platforms).is_ok_and(|(_, artifact)| {
+                        installs::read_record(version)
+                            .ok()
+                            .flatten()
+                            .is_some_and(|record| record.sha256 != artifact.sha256)
+                    }) {
+                        " (installed, rebuild available)"
+                    } else {
+                        " (installed)"
                     };
                     let variants = variants_for(version);
                     let frankenphp = frankenphp_for(version)
