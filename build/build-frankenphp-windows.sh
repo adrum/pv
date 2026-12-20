@@ -86,8 +86,11 @@ cached_download "${BASE}/${PHP_ZIP}" "${WORK}/php.zip" "${PHP_ZIP_SHA256}" || fa
 cached_download "${BASE}/${DEVEL_ZIP}" "${WORK}/devel.zip" "${DEVEL_SHA256}" || fail "could not fetch ${DEVEL_ZIP}"
 OUT="${WORK}/out"
 mkdir -p "${OUT}" "${WORK}/devel"
-unzip -q "${WORK}/php.zip" -d "${OUT}"
-unzip -q "${WORK}/devel.zip" -d "${WORK}/devel"
+# Python's zipfile: the runner's Git Bash has no unzip.
+for pair in "php.zip:out" "devel.zip:devel"; do
+    "${PYTHON}" -I -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])' \
+        "$(w "${WORK}/${pair%%:*}")" "$(w "${WORK}/${pair##*:}")"
+done
 DEVEL="$(find "${WORK}/devel" -mindepth 1 -maxdepth 1 -type d | head -1)"
 [[ -f "${OUT}/php8ts.dll" && -d "${DEVEL}/include" ]] || fail "${PHP_ZIP} or ${DEVEL_ZIP} is not laid out as expected"
 
