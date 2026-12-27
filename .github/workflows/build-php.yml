@@ -209,7 +209,13 @@ jobs:
 
   publish:
     needs: [plan, build]
-    if: needs.plan.outputs.count != '0'
+    # A build leg that was cancelled — a transient loss of its runner, which
+    # continue-on-error does not absorb the way it absorbs a failure — must not
+    # take the whole wave's publish down with it. Publish whatever built, so the
+    # updates that did build reach users; a platform whose leg was cancelled
+    # keeps its previous build until the next wave rebuilds it. Never publish
+    # when the plan failed or the run itself was cancelled.
+    if: always() && needs.plan.result == 'success' && needs.plan.outputs.count != '0' && !cancelled()
     runs-on: ubuntu-latest
     # One publish at a time across runs: each merges into the manifest it
     # downloads, so two at once would each drop what the other added.
