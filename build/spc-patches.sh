@@ -895,6 +895,17 @@ apply_debian_backports() {
         fi
         echo "${name}" >> "${marker}"
     done < "${PV_BACKPORTS}"
+    # The series' Windows shell-escaping decoder (GHSA-8w5p-3fr7 /
+    # GHSA-m3cg-vcm6-v2vc) declares one field with C's `bool`, which 7.4's
+    # exec.c has no in scope under MSVC — the helpers around it use PHP's own
+    # zend_bool. Rename the field to the house type; it is only ever assigned
+    # a truth value and tested for falsity, so this is the same code on every
+    # line, and a no-op when the series does not carry the field.
+    sed -i.pvbool 's/^\tbool validate;$/\tzend_bool validate;/' "${root}/ext/standard/exec.c"
+    if ! cmp -s "${root}/ext/standard/exec.c" "${root}/ext/standard/exec.c.pvbool"; then
+        echo ">>> renamed the win32 shell decoder's bool field to zend_bool for MSVC"
+    fi
+    rm -f "${root}/ext/standard/exec.c.pvbool"
     # The backports edit Zend/zend_vm_def.h and patch the files generated from
     # it alongside, so the generated files are already right. Left older than
     # their source, make regenerates them with whatever php the runner has,
