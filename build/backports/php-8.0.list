@@ -1,6 +1,6 @@
 # Security backports for PHP 8.0 from Ondřej Surý's Debian packaging:
 # https://salsa.debian.org/php-team/php, branch debian/main/8.0.
-# Reviewed against 1:8.0.30-36 (commit c5cd280).
+# Reviewed against 1:8.0.30-37 (commit 0311021).
 #
 # One line per entry in debian/patches/series, in series order:
 #   apply <sha256> <patch>   applied to php-src; the hash must still match
@@ -200,3 +200,26 @@ apply b3c23f86b0fbe369c004e7a424dd6b632aef39a1a87b4fb9ac5eedb935f125ed 0190-Ensu
 apply ea1d1f065dfbcea10fcf45595c59b3357a0616556509d7836614bede26775ecc 0191-Backport-compatibility-changes-for-OpenSSL-4.0.patch
 apply c6b5f1391203eba64b0ec4611b729b8ed15f602c8e98a5217db57392e76aed5d 0192-Fix-the-SSLv3-guards-for-OpenSSL-4.0.patch
 apply 359941bede267d8be6e499f4a69beea63bf8d1df80c85e4e11c0be96920253ad 0193-Adjust-the-openssl-tests-to-OpenSSL-4.0.patch
+apply f06d852a03c7ee0f35298f79972291f70646770b93591816e37394eb5b624347 0194-Sync-session.upload_progress.enabled-default-in-php..patch
+apply 25a0e796b66c03427dcdeda9c32100cf52e9bbad4de1f8f46fa0405ce97ce1a9 0195-Fix-race-in-ghsa-r6x9-5r99-36j7-tests.patch
+apply 751e7e06d6728201df42318c83e2ae8f17123e6f91587ad42765cc3676ebd0d9 0196-Add-missing-feedback-changes-for-GH-25747.patch
+apply 814c8e6f0487db4b8954624a79712917626beadae2ac97b1350b350f87fbd14f 0197-Zend-tests-skip-syslog-in-the-arginfo-zpp-mismatch-t.patch
+apply 1b0b3618567c5aac53e4d8bbded90d9b1cd5463c9e4b9aa7b4c79b8882069443 0198-Set-SG-rfc1867_uploaded_files-to-null-after-destroy.patch
+apply ebe009ad1b69925f0f6b0cdae6b3a08e7378d3a8f7789c0c07d96d732b544603 0199-Fix-GHSA-626f-5vcj-8h2p-request-temp-files-left-on-d.patch
+apply e20a75e470d9a47e3e460135ef52e32247b260088ef414e52d93b87899ba0036 0200-Fix-GHSA-8w5p-3fr7-83xp-GHSA-m3cg-vcm6-v2vc-multibyt.patch
+apply 191785d2b2190b1da1fcca3270f966577767cbceb37536037bb1fdd5e9c65b45 0201-Fix-GHSA-jh9v-8282-q3w8-truncate-Firebird-BLOBs-to-t.patch
+apply 8948c1ae0002b09ed72e25a224381206f4d3ce224ef4de7428bbe65d692f7248 0202-Fix-GHSA-jh9v-8282-q3w8-for-8.0-and-older-return-no-.patch
+apply 26a793964784a8c49c1c5f796d04e2806b2f8b8685259d63f9ca195c67be5c80 0203-Fix-GHSA-q8fm-p8fx-h6r6-FPM-XSS-in-status.html-via-i.patch
+apply 11e8186c2d9407d6867d3e59c31834f8f36c4ae66104cdd956ab97528c49a7fa 0204-Fix-GHSA-m3cq-rxj5-32q9-reject-self-referential-sche.patch
+apply 64632d62e86d686682bbd5ad41b095b740c425dc0adedd365ca2098b7e930d19 0205-soap-reject-self-referential-schema-group-and-attrib.patch
+apply c5549b081397a6f14b270a05b63a654037007745a824fc372ae1120e7812b585 0206-Fix-GHSA-2j6r-mvv5-p6pf-unbounded-recursion-in-ext-s.patch
+apply 4fad73f5d55c01a51fa3f02133a1d2a49483b43ac0fdf95004df2e5722c49076 0207-Add-apache2handler-test-framework.patch
+apply c1a9b1bcbaf80fc4800eaa2e93e834cf14b95e9c6691045d65557dbb01205765 0208-Fix-GHSA-6mvj-rw88-vq2q-defer-Apache-ErrorDocument-r.patch
+apply 5f0b7af9828582f702a6309d98f2fa368cb1e14c524fadf6e64ebebca4c01725 0209-Fix-GHSA-q3c8-9r63-7m6r-stop-Apache-request-after-in.patch
+apply 703ea95bb6b55d03ace2e65cbd99f37aab1dfdd75f5b9eba6f10a1a3505ac370 0210-Fix-GHSA-8mvj-9vcm-2r68-validate-the-session-ID-befo.patch
+apply e7df517e356add1abc397c20c79755042ad4a5cc318489acdde2a599481b370e 0211-Fix-GHSA-2pc2-jj6q-5rph-SQL-injection-with-gb18030-i.patch
+apply 7d70389b9cde50137cd819e40af5883aed76519eba7ccae1b7d89a17e86edd90 0212-Fix-GHSA-588p-2r25-9crr-Heap-over-reads-in-mysqlnd-p.patch
+apply 686a572bb8e2a90e27224aa77e70d73574e86d1ccc81299f22a3b43e2bf7222a 0213-Fix-GH-16393-Assertion-failure-in-ext-opcache-jit-ze.patch
+apply a55f8278debfeca54c26ba069e18dbb83355113018250738c4fb3573f931f082 0214-JIT-Reset-func-infos-left-by-a-killed-compile.patch
+apply 771a898bf66ec9da69484ce22bfe653ece7ad9a918c80388da88f8b15e923a66 0215-Fix-GH-24319-Make-OPcache-hash-entry-publication-and.patch
+apply 128390d571809fe93fd4573ad97b49015b11d9f269762e4d7eb0ec2c6ffc729a 0216-NEWS-from-8.2.37.patch
