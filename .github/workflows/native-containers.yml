@@ -1,0 +1,37 @@
+name: Native container smoke test
+on:
+  workflow_dispatch:
+    inputs:
+      pool:
+        description: Label shared by the Honeycrisp container runner pools
+        required: true
+        type: string
+
+permissions: {}
+
+jobs:
+  native:
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: ARM64
+            machine: aarch64
+          - arch: X64
+            machine: x86_64
+    runs-on: [self-hosted, Linux, "${{ inputs.pool }}", "${{ matrix.arch }}"]
+    steps:
+      - name: Check native architecture and workspace
+        env:
+          EXPECTED_MACHINE: ${{ matrix.machine }}
+          EXPECTED_ARCH: ${{ matrix.arch }}
+        run: |
+          set -eu
+          test "$RUNNER_ARCH" = "$EXPECTED_ARCH"
+          test "$(uname -m)" = "$EXPECTED_MACHINE"
+          printf '%s\n' "$GITHUB_SHA" > "$RUNNER_TEMP/native-$GITHUB_RUN_ID"
+      - name: Check persistence across steps
+        run: |
+          test "$(cat "$RUNNER_TEMP/native-$GITHUB_RUN_ID")" = "$GITHUB_SHA"
+          rm "$RUNNER_TEMP/native-$GITHUB_RUN_ID"
